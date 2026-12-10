@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds Caffeine.app into build/, runs the tests, or installs the build.
 #
-#   ./build.sh            # build/Caffeine.app (universal: Apple silicon and Intel)
+#   ./build.sh            # build/Caffeine.app (Apple silicon only)
 #   ./build.sh test       # the condition logic tests
 #   ./build.sh install    # build, then replace /Applications/Caffeine.app and start it
 #
@@ -37,7 +37,7 @@ build() {
 	derived=$(mktemp -d)
 	xcodebuild -project Caffeine.xcodeproj -scheme Caffeine -configuration Release \
 		-derivedDataPath "$derived" CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-		ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+		ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
 		build >"$derived/build.log" 2>&1 || { tail -30 "$derived/build.log"; exit 1; }
 	rm -rf build/Caffeine.app
 	mkdir -p build

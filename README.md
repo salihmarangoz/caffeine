@@ -1,89 +1,132 @@
 ![Icon](https://www.intelliscapesolutions.com/img/apps/caffeine/Icon.png)
 # Caffeine
-###### Don't let your Mac fall asleep.
+###### Don't let your Mac fall asleep, until it should.
 
-## This fork
+Caffeine puts a coffee cup in your menu bar and keeps your Mac awake. This fork of
+[IntelliScape's Caffeine](https://github.com/IntelliScape/caffeine) adds a mode that keeps it awake only while it
+makes sense: on power always, on battery until it's been unplugged too long or the battery runs low. It can also keep
+a MacBook awake with the lid closed.
 
-A fork of [IntelliScape's Caffeine](https://github.com/IntelliScape/caffeine) 1.1.4. What's different:
+## Install
 
-- **A click opens the menu** instead of toggling. The menu has three modes:
-  - **Active** keeps the Mac awake (it honours the default duration in Preferences). "Active for" sets a time;
-    the time left shows next to it, and when it's up Caffeine goes Disabled.
-  - **Conditionally active** keeps it awake on power, and on battery until a condition hits. The cup gets a small "C".
-  - **Disabled** lets the Mac sleep.
-- **Conditions** (each has a submenu; "Off" turns it off; any one that hits is enough). They count only on battery.
-  Plugging the charger in keeps the Mac awake again and starts the counting over.
-  - *No power for*: 3 hours by default.
-  - *Battery drops by*: since the charger was unplugged, 50 percentage points by default (10 to 90).
-  - *Battery below*: 30% by default (10% to 90%).
-- **Prevent sleep when lid is closed** (off by default). While Caffeine keeps the Mac awake, closing the lid
-  doesn't put it to sleep. macOS allows that only through `pmset -a disablesleep`, which needs root, so it takes a
-  one-time setup: turning the option on shows the command, `sudo /Applications/Caffeine.app/Contents/Resources/lid-setup.sh install`.
-  It installs a sudoers rule for exactly `pmset -a disablesleep 0|1` (for the user who ran it) and a watchdog that
-  turns lid sleep back on whenever Caffeine isn't running. `sudo .../lid-setup.sh uninstall` removes both. A MacBook
-  kept awake with its lid closed in a bag gets warm.
-- **The display**, under the lid option, one of three: *Keep display awake* (the original Caffeine: screen on, no
-  screen saver, no lock), *Allow display sleep when lid is closed* (the default: screen on while the lid is open),
-  *Allow display sleep* (only the system is kept awake; the screen dims and sleeps as System Settings say).
-- Preferences: "Start Caffeine on startup" (the login item; it was "Automatically start Caffeine at login") and
-  "Remember the last Caffeine choice at login" (on by default: Caffeine goes back to the last mode when it starts;
-  off, it starts Disabled; it replaces "Activate Caffeine at launch").
-- No Accessibility permission: the power assertions Caffeine uses don't need it.
-- Help & Feedback opens this fork's [issues](https://github.com/salihmarangoz/caffeine/issues); Donate still goes to IntelliScape.
-- Bundle id `io.github.salihmarangoz.caffeine`; macOS 12 or later, Apple silicon and Intel.
+For Macs with Apple silicon (M1 or later), macOS 12 or later. No permissions to grant.
 
-Install: download the zip from [Releases](https://github.com/salihmarangoz/caffeine/releases), unzip it and move
-`Caffeine.app` to Applications. It isn't signed with an Apple Developer ID, so macOS blocks the first open: click
-Done, then System Settings → Privacy & Security → Open Anyway, or run
-`xattr -dr com.apple.quarantine /Applications/Caffeine.app`.
+### From a release
 
-Build: `./build.sh` (ad hoc signed; set `CAFFEINE_SIGN_IDENTITY`, and optionally `CAFFEINE_SIGN_KEYCHAIN` and
-`CAFFEINE_SIGN_KEYCHAIN_PASSWORD_FILE`, to sign with your own identity), `./build.sh test` for the condition tests,
-`./build.sh install` to replace `/Applications/Caffeine.app`. For testing without unplugging,
-`defaults write io.github.salihmarangoz.caffeine SimulatedPower "battery 25"` (or `"ac"`) overrides the power
-state, and `SimulatedLidClosed -bool YES` the lid; `defaults delete io.github.salihmarangoz.caffeine SimulatedPower`
-ends it.
+1. Download the zip from [Releases](https://github.com/salihmarangoz/caffeine/releases), unzip it and move
+   `Caffeine.app` to Applications.
+2. It isn't signed with an Apple Developer ID, so macOS blocks the first open. Click Done, then System Settings →
+   Privacy & Security → **Open Anyway**. Or run `xattr -dr com.apple.quarantine /Applications/Caffeine.app`.
 
-The original README follows.
+### From source
 
-Caffeine is a tiny program that keeps your Mac awake, useful for ensuring that long running tasks aren't interrupted by your computer going to sleep.
+You need Xcode (the full app, not only the Command Line Tools).
 
-### Installation
+```
+git clone https://github.com/salihmarangoz/caffeine.git
+cd caffeine
+./build.sh install
+```
 
-Just drag Caffeine into your Applications folder, then double-click the icon to launch it.
+`./build.sh install` runs the tests, builds `build/Caffeine.app`, replaces `/Applications/Caffeine.app` and starts
+it. A build made on your own Mac opens without the Open Anyway step. To update, `git pull` and run it again.
 
-### Usage
+## Usage
 
-Caffeine puts a coffee cup icon in the right side of your menu bar. Click the cup to toggle whether Caffeine is active or not -- a full cup means Caffeine will prevent your Mac from automatically going to sleep, dimming the screen or starting screen savers. An empty cup means your Mac will sleep normally.
+Click the cup to open the menu:
 
-![Menubar](https://www.intelliscapesolutions.com/img/apps/caffeine/Menubar.png)
+```
+  Keeping awake · on battery 41 min
+  ──────────────────────────────────────
+  Active
+✓ Conditionally active
+  Disabled
+  ──────────────────────────────────────
+  Conditions
+  No power for                 3 hours ›
+  Battery drops by                 50% ›
+  Battery below                    30% ›
+  ──────────────────────────────────────
+✓ Prevent sleep when lid is closed
+  ──────────────────────────────────────
+  Keep display awake
+✓ Allow display sleep when lid is closed
+  Allow display sleep
+  ──────────────────────────────────────
+  Active for                           ›
+  Preferences…
+  About Caffeine
+  Quit                                ⌘Q
+```
 
-For more control, right-click (or ⌘-click) the icon to show the menu. From here, you can access the preferences window or set a timeout if you only need Caffeine to prevent sleep for a little while.
+**Modes**
 
-![Menu](https://www.intelliscapesolutions.com/img/apps/caffeine/Menu.png)
+- **Active** keeps the Mac awake. **Active for** does it for a while; the time left shows next to it, and when it's
+  up Caffeine goes Disabled.
+- **Conditionally active** keeps the Mac awake on power, and on battery until one of the conditions hits. The cup
+  gets a small "C"; it's full while the Mac is kept awake and empty once a condition has hit.
+- **Disabled** lets the Mac sleep as usual.
 
-Caffeine is intended to be simple, yet powerful. Options you can configure include whether to start Caffeine automatically every time you start up your Mac, whether Caffeine should activate every time it starts, and a default duration if you always want Caffeine to turn itself off after a set time.
+**Conditions** count only on battery. Plugging the charger in keeps the Mac awake again and starts them over. Each
+has a submenu with its values and Off; any one that hits is enough.
 
-![Preferences](https://www.intelliscapesolutions.com/img/apps/caffeine/Preferences.png)
+- **No power for**: how long the Mac may run on battery (15 minutes to 8 hours; 3 hours by default).
+- **Battery drops by**: how far the battery may fall after unplugging (10 to 90 points; 50 by default).
+- **Battery below**: the lowest level to keep the Mac awake at (10% to 90%; 30% by default).
 
-### FAQ
+**The display**, while Caffeine keeps the Mac awake:
 
-##### Is this the same Caffeine that I've used before?
+- **Keep display awake**: the screen stays on, with no screen saver and no lock (the original Caffeine).
+- **Allow display sleep when lid is closed** (the default): the screen stays on while the lid is open.
+- **Allow display sleep**: only the system is kept awake; the screen dims and sleeps as System Settings say.
 
-Yes! Tomas Franzén of Lighthead Software originally developed Caffeine in 2006, and it has been a well known and loved utility for Mac users for many years. Its simplicity has allowed it to continue working perfectly long after active development had ceased.
+**Preferences**: **Start Caffeine on startup**, and **Remember the last Caffeine choice at login** (on by default;
+off, Caffeine starts Disabled). A default duration for Active can be set there too.
 
-In 2018, we reached out to Tomas to inquire if we could continue development of Caffeine, as we believe it fits nicely with our vision of software that is simple, flexible and powerful.
+## Lid-closed mode
 
-Tomas has graciously provided the source code under an open source license, allowing us to continue developing Caffeine where he left off.
+**Prevent sleep when lid is closed** keeps a MacBook awake with its lid closed while Caffeine keeps it awake. macOS
+allows that only through `pmset -a disablesleep`, which needs root, so it takes a one-time setup. Turning the option
+on shows the command:
 
-##### Does this work with Mojave (or Catalina)?
+```
+sudo /Applications/Caffeine.app/Contents/Resources/lid-setup.sh install
+```
 
-Yes, this version has been updated to work with the improved security and privacy controls that Apple released starting with macOS Mojave.
+It installs two things, and nothing that points into the app:
 
-##### How is Caffeine different or better than alternatives (such as Amphetamine, KeepingYouAwake, etc)?
+- a sudoers rule that lets your user, and no one else, run exactly `pmset -a disablesleep 0` and `1` without a
+  password;
+- a watchdog (a launchd job, every minute) that turns lid sleep back on whenever Caffeine isn't running, so a crash
+  never leaves the Mac unable to sleep.
 
-Due to the long period of inactivity for Caffeine, a lot of different and great options have been developed. While the alternatives are great apps and definitely worth your consideration, we believe that Caffeine's power lies in its simplicity and ease of use.
+`sudo .../lid-setup.sh uninstall` removes both; `.../lid-setup.sh status` shows what's there. A MacBook kept awake
+with its lid closed in a bag gets warm.
 
-### Support
+## Development
 
-We're here to help! Common issues, troubleshooting tips and more can be found at https://www.intelliscapesolutions.com/apps/caffeine/support
+```
+./build.sh            # build/Caffeine.app, ad hoc signed
+./build.sh test       # the tests
+./build.sh install    # build, then replace /Applications/Caffeine.app and start it
+```
+
+Each build is ad hoc signed unless `CAFFEINE_SIGN_IDENTITY` names your own signing identity (with
+`CAFFEINE_SIGN_KEYCHAIN` and `CAFFEINE_SIGN_KEYCHAIN_PASSWORD_FILE` if it lives in a keychain of its own). To try the
+conditions without unplugging, `defaults write io.github.salihmarangoz.caffeine SimulatedPower "battery 25"` (or
+`"ac"`) overrides the power state and `SimulatedLidClosed -bool YES` the lid; `defaults delete` the key to end it.
+
+## Support
+
+Questions and bugs about this fork: [issues](https://github.com/salihmarangoz/caffeine/issues).
+
+Caffeine itself is IntelliScape's work. Their support center is at
+https://www.intelliscapesolutions.com/apps/caffeine/support, and if Caffeine is useful to you, you can support its
+developers through [their donation page](https://donorbox.org/caffeine) (the app's Donate button goes there too).
+
+## Credits
+
+Tomas Franzén of Lighthead Software wrote Caffeine in 2006, and it was a well known and loved Mac utility for many
+years. In 2018 he gave the source code to [IntelliScape](https://www.intelliscapesolutions.com/apps/caffeine) under
+an open source license, and they continued it ([IntelliScape/caffeine](https://github.com/IntelliScape/caffeine)).
+This fork builds on their 1.1.4. MIT License, see [LICENSE](LICENSE).
