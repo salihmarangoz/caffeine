@@ -597,8 +597,43 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 }
 
 - (void)lidChanged {
-    if(isActive)
-        [self sendActivityAssertions];
+    if(!isActive) return;
+    [self sendActivityAssertions];
+    if([self shouldSleepDisplayForClosedLid])
+        [self sleepDisplayNow];
+}
+
+// With lid sleep turned off (pmset disablesleep 1), macOS can leave the built-in screen lit behind
+// a closed lid. So when the lid closes, Caffeine puts the display to sleep itself, unless the user
+// chose "Keep display awake" or an external display is in use (closed-lid work on a monitor).
+- (BOOL)shouldSleepDisplayForClosedLid {
+    return isActive && [self lidClosed]
+        && [[NSUserDefaults standardUserDefaults] integerForKey:DisplayKey] != DisplayKeepAwake
+        && ![self externalDisplayConnected];
+}
+
+- (BOOL)externalDisplayConnected {
+    CGDirectDisplayID displays[16];
+    uint32_t count = 0;
+    if(CGGetOnlineDisplayList(16, displays, &count) != kCGErrorSuccess) return NO;
+    for(uint32_t i = 0; i < count; i++)
+        if(!CGDisplayIsBuiltin(displays[i])) return YES;
+    return NO;
+}
+
+- (void)sleepDisplayNow {
+    displaySleepRequests++;
+    if([[NSUserDefaults standardUserDefaults] objectForKey:SimulatedLidClosedKey]) return;   // a test: leave the screen alone
+    NSTask *task = [[[NSTask alloc] init] autorelease];
+    [task setLaunchPath:@"/usr/bin/pmset"];
+    [task setArguments:@[@"displaysleepnow"]];
+    [task setStandardOutput:[NSFileHandle fileHandleWithNullDevice]];
+    [task setStandardError:[NSFileHandle fileHandleWithNullDevice]];
+    @try { [task launch]; } @catch (NSException *e) { NSLog(@"Couldn't run pmset displaysleepnow"); }
+}
+
+- (NSInteger)displaySleepRequests {
+    return displaySleepRequests;
 }
 
 - (void)timer:(NSTimer*)timer {

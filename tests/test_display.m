@@ -6,6 +6,8 @@
 
 @interface AppDelegate (Test)
 - (void)lidChanged;
+- (NSInteger)displaySleepRequests;
+- (BOOL)externalDisplayConnected;
 @end
 
 // This process's assertion types, sorted and joined: "PreventUserIdleSystemSleep" etc.
@@ -42,10 +44,15 @@ int main(void) {
         for(NSArray *c in cases) {
             [d setInteger:[c[0] integerValue] forKey:@"DisplaySleep"];
             [d setBool:[c[1] boolValue] forKey:@"SimulatedLidClosed"];
+            NSInteger before = [a displaySleepRequests];
             [a lidChanged];
-            BOOL ok = [held() isEqualToString:c[2]];
+            BOOL slept = [a displaySleepRequests] > before;
+            // A closed lid puts the display to sleep, unless "Keep display awake" or an external display.
+            BOOL wantSleep = [c[1] boolValue] && [c[0] integerValue] != 0 && ![a externalDisplayConnected];
+            BOOL ok = [held() isEqualToString:c[2]] && slept == wantSleep;
             if(!ok) failures++;
-            printf("%s %s: %s\n", ok ? "ok  " : "FAIL", [c[3] UTF8String], [held() UTF8String]);
+            printf("%s %s: %s%s\n", ok ? "ok  " : "FAIL", [c[3] UTF8String], [held() UTF8String],
+                   slept ? ", display put to sleep" : "");
         }
         [a deactivate];
         BOOL none = [held() length] == 0;

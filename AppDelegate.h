@@ -52,6 +52,7 @@ typedef NS_ENUM(NSInteger, CaffeineMode) {
 	NSMenuItem *displayAwakeItem, *displayLidItem, *displaySleepItem;
 	IONotificationPortRef rootDomainPort;
 	io_object_t clamshellNotifier;
+	NSInteger displaySleepRequests;  // times the lid made Caffeine put the display to sleep (tests read it)
 	NSMenuItem *activeForItem;
 	NSInteger timedMinutes;         // the "Active for" choice while its timer runs
 
