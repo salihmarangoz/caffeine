@@ -35,29 +35,7 @@ it. A build made on your own Mac opens without the Open Anyway step. To update, 
 
 Click the cup to open the menu:
 
-```
-  Keeping awake · on battery 41 min
-  ──────────────────────────────────────
-  Active
-✓ Conditionally active
-  Disabled
-  ──────────────────────────────────────
-  Conditions
-  No power for                 3 hours ›
-  Battery drops by                 50% ›
-  Battery below                    30% ›
-  ──────────────────────────────────────
-✓ Prevent sleep when lid is closed
-  ──────────────────────────────────────
-  Keep display awake
-✓ Allow display sleep when lid is closed
-  Allow display sleep
-  ──────────────────────────────────────
-  Active for                           ›
-  Preferences…
-  About Caffeine
-  Quit                                ⌘Q
-```
+<img src="docs/menu.png" width="346" alt="Caffeine's menu: the three modes, the conditions, the lid and display options">
 
 **Modes**
 
