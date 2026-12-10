@@ -7,14 +7,15 @@
 A fork of [IntelliScape's Caffeine](https://github.com/IntelliScape/caffeine) 1.1.4. What's different:
 
 - **A click opens the menu** instead of toggling. The menu has three modes:
-  - **Active** keeps the Mac awake (it honours the default duration in Preferences; "Active for" sets a time).
+  - **Active** keeps the Mac awake (it honours the default duration in Preferences). "Active for" sets a time;
+    the time left shows next to it, and when it's up Caffeine goes Disabled.
   - **Conditionally active** keeps it awake on power, and on battery until a condition hits. The cup gets a small "C".
   - **Disabled** lets the Mac sleep.
 - **Conditions** (each has a submenu; "Off" turns it off; any one that hits is enough). They count only on battery.
   Plugging the charger in keeps the Mac awake again and starts the counting over.
   - *No power for*: 3 hours by default.
-  - *Battery drops by*: since the charger was unplugged, 50 percentage points by default.
-  - *Battery below*: 30% by default.
+  - *Battery drops by*: since the charger was unplugged, 50 percentage points by default (10 to 90).
+  - *Battery below*: 30% by default (10% to 90%).
 - **Prevent sleep when lid is closed** (off by default). While Caffeine keeps the Mac awake, closing the lid
   doesn't put it to sleep. macOS allows that only through `pmset -a disablesleep`, which needs root, so it takes a
   one-time setup: turning the option on shows the command, `sudo /Applications/Caffeine.app/Contents/Resources/lid-setup.sh install`.

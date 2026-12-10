@@ -49,6 +49,8 @@ typedef NS_ENUM(NSInteger, CaffeineMode) {
 
 	NSMenuItem *activeItem, *conditionalItem, *disabledItem;
 	NSMenuItem *noPowerItem, *dropItem, *belowItem, *lidItem;
+	NSMenuItem *activeForItem;
+	NSInteger timedMinutes;         // the "Active for" choice while its timer runs
 
 	LCMenuIconView *menuView;
 	IBOutlet NSMenu *menu;

@@ -17,6 +17,12 @@ run_tests() {
 	out=$(mktemp -d)
 	clang -fno-objc-arc -Wall -Werror -framework Foundation PowerConditions.m tests/test_conditions.m -o "$out/test_conditions"
 	"$out/test_conditions"
+	# The real AppDelegate: a timed activation ends in Disabled. It holds a sleep assertion for a few seconds.
+	clang -fno-objc-arc -w -framework Cocoa -framework IOKit -framework WebKit -framework ServiceManagement \
+		-framework ApplicationServices AppDelegate.m PowerConditions.m LCMenuIconView.m ISToggleSwitch.m \
+		tests/test_timed.m -o "$out/test_timed"
+	"$out/test_timed"
+	defaults delete test_timed 2>/dev/null || true
 	rm -rf "$out"
 }
 

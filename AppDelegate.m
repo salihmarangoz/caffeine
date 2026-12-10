@@ -104,7 +104,9 @@ static void powerSourceChanged(void *context) {
 - (void)activateWithTimeoutDuration:(NSTimeInterval)interval {
 	[self setMode:CaffeineModeActive];
 	if(interval > 0) {
+		// When the time is up, Caffeine goes Disabled (timeoutReached:).
 		timeoutTimer = [[NSTimer scheduledTimerWithTimeInterval:interval target:self selector:@selector(timeoutReached:) userInfo:nil repeats:NO] retain];
+		timedMinutes = interval >= 60 ? lround(interval / 60) : -1;   // -1: no menu choice matches
 		// A timed activation can't outlive a restart: after one, Caffeine starts Disabled.
 		[[NSUserDefaults standardUserDefaults] setInteger:CaffeineModeDisabled forKey:ModeKey];
 	}
@@ -359,15 +361,17 @@ static void powerSourceChanged(void *context) {
 	noPowerItem = [self addConditionItem:@"No power for" key:NoPowerKey
 	                              values:@[@15, @30, @60, @120, @180, @240, @360, @480] percent:NO];
 	dropItem = [self addConditionItem:@"Battery drops by" key:DropKey
-	                           values:@[@10, @20, @30, @40, @50, @60, @70] percent:YES];
+	                           values:@[@10, @20, @30, @40, @50, @60, @70, @80, @90] percent:YES];
 	belowItem = [self addConditionItem:@"Battery below" key:BelowKey
-	                            values:@[@10, @15, @20, @25, @30, @40, @50] percent:YES];
+	                            values:@[@10, @15, @20, @25, @30, @40, @50, @60, @70, @80, @90] percent:YES];
 	[menu addItem:[NSMenuItem separatorItem]];
 
 	lidItem = [self addItem:@"Prevent sleep when lid is closed" action:@selector(toggleLid:) tag:0 to:menu];
 	[menu addItem:[NSMenuItem separatorItem]];
 
 	NSMenuItem *activeFor = [self addItem:@"Active for" action:nil tag:0 to:menu];
+	[activeFor setRepresentedObject:@"Active for"];
+	activeForItem = activeFor;
 	NSMenu *durations = [[[NSMenu alloc] initWithTitle:@"Active for"] autorelease];
 	[durations setAutoenablesItems:NO];
 	[self addItem:@"Indefinitely" action:@selector(activateWithTimeout:) tag:0 to:durations];
@@ -384,10 +388,14 @@ static void powerSourceChanged(void *context) {
 }
 
 // "No power for          3 hours": the value right-aligned and dimmed, like the mockup.
-- (void)setConditionTitle:(NSMenuItem *)item value:(NSInteger)value percent:(BOOL)percent {
+// The item's plain title is its representedObject; a nil value shows only that.
+- (void)setItem:(NSMenuItem *)item value:(NSString *)valueTitle {
 	NSString *title = [item representedObject];
-	NSString *valueTitle = value == 0 ? @"Off"
-		: percent ? [NSString stringWithFormat:@"%ld%%", (long)value] : [PowerConditions durationTitle:value];
+	if(!valueTitle) {
+		[item setAttributedTitle:nil];
+		[item setTitle:title];
+		return;
+	}
 	NSMutableParagraphStyle *style = [[[NSMutableParagraphStyle alloc] init] autorelease];
 	[style setTabStops:@[[[[NSTextTab alloc] initWithTextAlignment:NSTextAlignmentRight location:230 options:@{}] autorelease]]];
 	NSDictionary *attributes = @{NSFontAttributeName: [NSFont menuFontOfSize:0], NSParagraphStyleAttributeName: style};
@@ -396,8 +404,27 @@ static void powerSourceChanged(void *context) {
 	[text addAttribute:NSForegroundColorAttributeName value:[NSColor secondaryLabelColor]
 	             range:NSMakeRange([title length] + 1, [valueTitle length])];
 	[item setAttributedTitle:text];
+}
+
+// Puts the check mark on the submenu item whose tag is value (none if no item has it).
+- (void)checkChoice:(NSInteger)value in:(NSMenuItem *)item {
 	for(NSMenuItem *choice in [[item submenu] itemArray])
 		[choice setState:(![choice isSeparatorItem] && [choice tag] == value) ? NSControlStateValueOn : NSControlStateValueOff];
+}
+
+- (void)setConditionTitle:(NSMenuItem *)item value:(NSInteger)value percent:(BOOL)percent {
+	[self setItem:item value:value == 0 ? @"Off"
+		: percent ? [NSString stringWithFormat:@"%ld%%", (long)value] : [PowerConditions durationTitle:value]];
+	[self checkChoice:value in:item];
+}
+
+// "42 min left", "1 h 5 min left", "30 s left"
+- (NSString *)timeLeft:(NSTimeInterval)seconds {
+	if(seconds < 60) return [NSString stringWithFormat:@"%d s left", MAX(0, (int)ceil(seconds))];
+	int minutes = (int)ceil(seconds / 60);
+	if(minutes < 60) return [NSString stringWithFormat:@"%d min left", minutes];
+	if(minutes % 60 == 0) return [NSString stringWithFormat:@"%d h left", minutes / 60];
+	return [NSString stringWithFormat:@"%d h %d min left", minutes / 60, minutes % 60];
 }
 
 - (NSString *)shortDuration:(NSTimeInterval)seconds {
@@ -413,17 +440,7 @@ static void powerSourceChanged(void *context) {
 
 	NSString *info = nil;
 	if(mode == CaffeineModeActive) {
-		if(timeoutTimer) {
-			NSTimeInterval left = [[timeoutTimer fireDate] timeIntervalSinceNow];
-			if(left >= 3600)
-				info = [NSString stringWithFormat:@"%02d:%02d left", (int)(left/3600), (int)(((int)left%3600)/60)];
-			else if(left >= 60)
-				info = [NSString stringWithFormat:@"%d minutes left", (int)(left/60)];
-			else
-				info = [NSString stringWithFormat:@"%d seconds left", (int)left];
-		} else {
-			info = @"Caffeine is active";
-		}
+		info = @"Caffeine is active";   // the time left, if any, is next to "Active for"
 	} else if(mode == CaffeineModeConditional) {
 		if(stopReason)
 			info = [NSString stringWithFormat:@"Not keeping awake · %@", stopReason];
@@ -443,6 +460,10 @@ static void powerSourceChanged(void *context) {
 	[self setConditionTitle:dropItem value:[defaults integerForKey:DropKey] percent:YES];
 	[self setConditionTitle:belowItem value:[defaults integerForKey:BelowKey] percent:YES];
 	[lidItem setState:[defaults boolForKey:LidKey] ? NSControlStateValueOn : NSControlStateValueOff];
+
+	BOOL timed = (mode == CaffeineModeActive && timeoutTimer);
+	[self setItem:activeForItem value:timed ? [self timeLeft:[[timeoutTimer fireDate] timeIntervalSinceNow]] : nil];
+	[self checkChoice:timed ? timedMinutes : (mode == CaffeineModeActive ? 0 : -2) in:activeForItem];
 }
 
 // The preferences window comes from the original nib: a click now opens the menu, the login
