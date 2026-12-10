@@ -11,6 +11,8 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <IOKit/ps/IOPowerSources.h>
 #import <IOKit/ps/IOPSKeys.h>
+#import <IOKit/IOMessage.h>
+#import <IOKit/pwr_mgt/IOPM.h>
 #import <ServiceManagement/ServiceManagement.h>
 
 static NSString *const ModeKey = @"Mode";
@@ -19,9 +21,16 @@ static NSString *const DropKey = @"BatteryDropPercent";
 static NSString *const BelowKey = @"BatteryBelowPercent";
 static NSString *const LidKey = @"PreventLidSleep";
 static NSString *const RememberKey = @"RememberMode";
-static NSString *const DisplaySleepKey = @"AllowDisplaySleep";
-// Testing aid: "battery 72" or "ac" overrides the real power state.
+// What Caffeine does with the screen while it keeps the Mac awake.
+static NSString *const DisplayKey = @"DisplaySleep";
+typedef NS_ENUM(NSInteger, DisplayChoice) {
+    DisplayKeepAwake = 0,          // keep the screen on (the original Caffeine)
+    DisplaySleepWhenLidClosed = 1, // keep it on while the lid is open (the default)
+    DisplaySleepAllowed = 2,       // let it dim and sleep as System Settings say
+};
+// Testing aids: "battery 72" or "ac" overrides the real power state; a bool overrides the lid state.
 static NSString *const SimulatedPowerKey = @"SimulatedPower";
+static NSString *const SimulatedLidClosedKey = @"SimulatedLidClosed";
 
 @interface AppDelegate ()
 - (void)evaluate;
@@ -29,6 +38,11 @@ static NSString *const SimulatedPowerKey = @"SimulatedPower";
 
 static void powerSourceChanged(void *context) {
     [(AppDelegate *)context evaluate];
+}
+
+static void rootDomainMessage(void *context, io_service_t service, natural_t messageType, void *argument) {
+    if(messageType == kIOPMMessageClamshellStateChange)
+        [(AppDelegate *)context performSelector:@selector(lidChanged)];
 }
 
 @implementation AppDelegate
@@ -66,7 +80,7 @@ static void powerSourceChanged(void *context) {
     [defaultValues setObject:@30 forKey:BelowKey];
     [defaultValues setObject:@NO forKey:LidKey];
     [defaultValues setObject:@YES forKey:RememberKey];
-    [defaultValues setObject:@YES forKey:DisplaySleepKey];
+    [defaultValues setObject:@(DisplaySleepWhenLidClosed) forKey:DisplayKey];
 	[defaults registerDefaults:defaultValues];
     [defaults synchronize];
 
@@ -83,6 +97,7 @@ static void powerSourceChanged(void *context) {
     powerSourceNotification = IOPSNotificationCreateRunLoopSource(powerSourceChanged, self);
     if(powerSourceNotification)
         CFRunLoopAddSource(CFRunLoopGetCurrent(), powerSourceNotification, kCFRunLoopDefaultMode);
+    [self watchLid];
     
     if(![[NSUserDefaults standardUserDefaults] boolForKey:@"SuppressLaunchMessage"]) {
         [self showPreferences:nil];
@@ -363,8 +378,11 @@ static void powerSourceChanged(void *context) {
 	                            values:@[@10, @15, @20, @25, @30, @40, @50, @60, @70, @80, @90] percent:YES];
 	[menu addItem:[NSMenuItem separatorItem]];
 
-	displayItem = [self addItem:@"Allow display sleep" action:@selector(toggleDisplaySleep:) tag:0 to:menu];
 	lidItem = [self addItem:@"Prevent sleep when lid is closed" action:@selector(toggleLid:) tag:0 to:menu];
+	[menu addItem:[NSMenuItem separatorItem]];
+	displayAwakeItem = [self addItem:@"Keep display awake" action:@selector(chooseDisplay:) tag:DisplayKeepAwake to:menu];
+	displayLidItem = [self addItem:@"Allow display sleep when lid is closed" action:@selector(chooseDisplay:) tag:DisplaySleepWhenLidClosed to:menu];
+	displaySleepItem = [self addItem:@"Allow display sleep" action:@selector(chooseDisplay:) tag:DisplaySleepAllowed to:menu];
 	[menu addItem:[NSMenuItem separatorItem]];
 
 	NSMenuItem *activeFor = [self addItem:@"Active for" action:nil tag:0 to:menu];
@@ -458,7 +476,9 @@ static void powerSourceChanged(void *context) {
 	[self setConditionTitle:dropItem value:[defaults integerForKey:DropKey] percent:YES];
 	[self setConditionTitle:belowItem value:[defaults integerForKey:BelowKey] percent:YES];
 	[lidItem setState:[defaults boolForKey:LidKey] ? NSControlStateValueOn : NSControlStateValueOff];
-	[displayItem setState:[defaults boolForKey:DisplaySleepKey] ? NSControlStateValueOn : NSControlStateValueOff];
+	NSInteger display = [defaults integerForKey:DisplayKey];
+	for(NSMenuItem *item in @[displayAwakeItem, displayLidItem, displaySleepItem])
+		[item setState:[item tag] == display ? NSControlStateValueOn : NSControlStateValueOff];
 
 	BOOL timed = (mode == CaffeineModeActive && timeoutTimer);
 	[self setItem:activeForItem value:timed ? [self timeLeft:[[timeoutTimer fireDate] timeIntervalSinceNow]] : nil];
@@ -490,12 +510,17 @@ static void powerSourceChanged(void *context) {
 
 # pragma mark - Core Functionality
 
-// With "Allow display sleep" (the default) Caffeine only keeps the system awake: the screen
-// still dims and sleeps as System Settings say. Without it, as in the original Caffeine, it also
-// keeps the screen on and tells macOS the user is active (no screen saver, no lock).
+// When the display may sleep, Caffeine only keeps the system awake: the screen dims and sleeps
+// as System Settings say. Otherwise, as in the original Caffeine, it also keeps the screen on and
+// tells macOS the user is active (no screen saver, no lock).
+- (BOOL)displayMaySleep {
+    NSInteger display = [[NSUserDefaults standardUserDefaults] integerForKey:DisplayKey];
+    return display == DisplaySleepAllowed || (display == DisplaySleepWhenLidClosed && [self lidClosed]);
+}
+
 - (void)sendActivityAssertions {
     CFStringRef assertionReason = CFSTR("Caffeine is Active");
-    BOOL allowDisplaySleep = [[NSUserDefaults standardUserDefaults] boolForKey:DisplaySleepKey];
+    BOOL allowDisplaySleep = [self displayMaySleep];
 
     if(allowDisplaySleep) {
         if(previousActivityAssertion) {
@@ -539,13 +564,41 @@ static void powerSourceChanged(void *context) {
     }
 }
 
-- (void)toggleDisplaySleep:(id)sender {
-    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    [defaults setBool:![defaults boolForKey:DisplaySleepKey] forKey:DisplaySleepKey];
-    if(isActive) {
-        [self releaseAssertions];
+- (void)chooseDisplay:(NSMenuItem *)sender {
+    [[NSUserDefaults standardUserDefaults] setInteger:[sender tag] forKey:DisplayKey];
+    if(isActive)
+        [self sendActivityAssertions];   // replaces the held assertions with the right kind
+}
+
+# pragma mark - Lid State
+
+- (BOOL)lidClosed {
+    id simulated = [[NSUserDefaults standardUserDefaults] objectForKey:SimulatedLidClosedKey];
+    if(simulated) return [simulated boolValue];
+    io_service_t root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"));
+    if(!root) return NO;
+    CFTypeRef state = IORegistryEntryCreateCFProperty(root, CFSTR(kAppleClamshellStateKey), kCFAllocatorDefault, 0);
+    IOObjectRelease(root);
+    BOOL closed = state && CFGetTypeID(state) == CFBooleanGetTypeID() && CFBooleanGetValue((CFBooleanRef)state);
+    if(state) CFRelease(state);
+    return closed;
+}
+
+// Lid open or closed: switch between keeping the display on and letting it sleep at once, not at
+// the next 10 s refresh (which is skipped while the screen is locked).
+- (void)watchLid {
+    io_service_t root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"));
+    if(!root) return;
+    rootDomainPort = IONotificationPortCreate(kIOMainPortDefault);
+    CFRunLoopAddSource(CFRunLoopGetCurrent(), IONotificationPortGetRunLoopSource(rootDomainPort), kCFRunLoopDefaultMode);
+    if(IOServiceAddInterestNotification(rootDomainPort, root, kIOGeneralInterest, rootDomainMessage, self, &clamshellNotifier) != KERN_SUCCESS)
+        NSLog(@"Couldn't watch the lid");
+    IOObjectRelease(root);
+}
+
+- (void)lidChanged {
+    if(isActive)
         [self sendActivityAssertions];
-    }
 }
 
 - (void)timer:(NSTimer*)timer {

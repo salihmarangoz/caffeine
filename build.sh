@@ -23,6 +23,11 @@ run_tests() {
 		tests/test_timed.m -o "$out/test_timed"
 	"$out/test_timed"
 	defaults delete test_timed 2>/dev/null || true
+	clang -fno-objc-arc -w -framework Cocoa -framework IOKit -framework WebKit -framework ServiceManagement \
+		-framework ApplicationServices AppDelegate.m PowerConditions.m LCMenuIconView.m ISToggleSwitch.m \
+		tests/test_display.m -o "$out/test_display"
+	"$out/test_display"
+	defaults delete test_display 2>/dev/null || true
 	rm -rf "$out"
 }
 

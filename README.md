@@ -16,14 +16,15 @@ A fork of [IntelliScape's Caffeine](https://github.com/IntelliScape/caffeine) 1.
   - *No power for*: 3 hours by default.
   - *Battery drops by*: since the charger was unplugged, 50 percentage points by default (10 to 90).
   - *Battery below*: 30% by default (10% to 90%).
-- **Allow display sleep** (on by default): Caffeine keeps only the system awake, and the screen dims and sleeps as
-  System Settings say. Off, as in the original Caffeine, it also keeps the screen on (no screen saver, no lock).
 - **Prevent sleep when lid is closed** (off by default). While Caffeine keeps the Mac awake, closing the lid
   doesn't put it to sleep. macOS allows that only through `pmset -a disablesleep`, which needs root, so it takes a
   one-time setup: turning the option on shows the command, `sudo /Applications/Caffeine.app/Contents/Resources/lid-setup.sh install`.
   It installs a sudoers rule for exactly `pmset -a disablesleep 0|1` (for the user who ran it) and a watchdog that
   turns lid sleep back on whenever Caffeine isn't running. `sudo .../lid-setup.sh uninstall` removes both. A MacBook
   kept awake with its lid closed in a bag gets warm.
+- **The display**, under the lid option, one of three: *Keep display awake* (the original Caffeine: screen on, no
+  screen saver, no lock), *Allow display sleep when lid is closed* (the default: screen on while the lid is open),
+  *Allow display sleep* (only the system is kept awake; the screen dims and sleeps as System Settings say).
 - Preferences: "Start Caffeine on startup" (the login item; it was "Automatically start Caffeine at login") and
   "Remember the last Caffeine choice at login" (on by default: Caffeine goes back to the last mode when it starts;
   off, it starts Disabled; it replaces "Activate Caffeine at launch").
@@ -34,7 +35,8 @@ Build: `./build.sh` (ad hoc signed; set `CAFFEINE_SIGN_IDENTITY`, and optionally
 `CAFFEINE_SIGN_KEYCHAIN_PASSWORD_FILE`, to sign with your own identity), `./build.sh test` for the condition tests,
 `./build.sh install` to replace `/Applications/Caffeine.app`. For testing without unplugging,
 `defaults write io.github.salihmarangoz.caffeine SimulatedPower "battery 25"` (or `"ac"`) overrides the power
-state; `defaults delete io.github.salihmarangoz.caffeine SimulatedPower` ends it.
+state, and `SimulatedLidClosed -bool YES` the lid; `defaults delete io.github.salihmarangoz.caffeine SimulatedPower`
+ends it.
 
 The original README follows.
 
