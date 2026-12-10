@@ -55,8 +55,10 @@ has a submenu with its values and Off; any one that hits is enough.
 
 **The display**, while Caffeine keeps the Mac awake:
 
-- **Keep display awake**: the screen stays on, with no screen saver and no lock (the original Caffeine).
-- **Allow display sleep when lid is closed** (the default): the screen stays on while the lid is open.
+- **Keep display awake all the time**: the screen stays on, with no screen saver and no lock, even behind a
+  closed lid (the original Caffeine).
+- **Keep display awake when lid is open** (the default): the screen stays on while the lid is open and goes to
+  sleep when it closes.
 - **Allow display sleep**: only the system is kept awake; the screen dims and sleeps as System Settings say.
 
 **Preferences**: **Start Caffeine on startup**, and **Remember the last Caffeine choice at login** (on by default;

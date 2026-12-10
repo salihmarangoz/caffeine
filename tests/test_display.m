@@ -34,10 +34,10 @@ int main(void) {
         [a activate];
         NSString *screenOn = @"PreventUserIdleDisplaySleep UserIsActive", *systemOnly = @"PreventUserIdleSystemSleep";
         NSArray *cases = @[
-            @[@0, @NO, screenOn, @"keep display awake, lid open"],
-            @[@0, @YES, screenOn, @"keep display awake, lid closed"],
-            @[@1, @NO, screenOn, @"allow when lid closed, lid open"],
-            @[@1, @YES, systemOnly, @"allow when lid closed, lid closed"],
+            @[@0, @NO, screenOn, @"awake all the time, lid open"],
+            @[@0, @YES, screenOn, @"awake all the time, lid closed"],
+            @[@1, @NO, screenOn, @"awake when lid is open, lid open"],
+            @[@1, @YES, systemOnly, @"awake when lid is open, lid closed"],
             @[@2, @NO, systemOnly, @"allow display sleep, lid open"],
             @[@2, @YES, systemOnly, @"allow display sleep, lid closed"],
         ];
@@ -47,7 +47,7 @@ int main(void) {
             NSInteger before = [a displaySleepRequests];
             [a lidChanged];
             BOOL slept = [a displaySleepRequests] > before;
-            // A closed lid puts the display to sleep, unless "Keep display awake" or an external display.
+            // A closed lid puts the display to sleep, unless "Keep display awake all the time" or an external display.
             BOOL wantSleep = [c[1] boolValue] && [c[0] integerValue] != 0 && ![a externalDisplayConnected];
             BOOL ok = [held() isEqualToString:c[2]] && slept == wantSleep;
             if(!ok) failures++;

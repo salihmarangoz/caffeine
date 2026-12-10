@@ -380,8 +380,8 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 
 	lidItem = [self addItem:@"Prevent sleep when lid is closed" action:@selector(toggleLid:) tag:0 to:menu];
 	[menu addItem:[NSMenuItem separatorItem]];
-	displayAwakeItem = [self addItem:@"Keep display awake" action:@selector(chooseDisplay:) tag:DisplayKeepAwake to:menu];
-	displayLidItem = [self addItem:@"Allow display sleep when lid is closed" action:@selector(chooseDisplay:) tag:DisplaySleepWhenLidClosed to:menu];
+	displayAwakeItem = [self addItem:@"Keep display awake all the time" action:@selector(chooseDisplay:) tag:DisplayKeepAwake to:menu];
+	displayLidItem = [self addItem:@"Keep display awake when lid is open" action:@selector(chooseDisplay:) tag:DisplaySleepWhenLidClosed to:menu];
 	displaySleepItem = [self addItem:@"Allow display sleep" action:@selector(chooseDisplay:) tag:DisplaySleepAllowed to:menu];
 	[menu addItem:[NSMenuItem separatorItem]];
 
@@ -605,7 +605,7 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 
 // With lid sleep turned off (pmset disablesleep 1), macOS can leave the built-in screen lit behind
 // a closed lid. So when the lid closes, Caffeine puts the display to sleep itself, unless the user
-// chose "Keep display awake" or an external display is in use (closed-lid work on a monitor).
+// chose "Keep display awake all the time" or an external display is in use (closed-lid work on a monitor).
 - (BOOL)shouldSleepDisplayForClosedLid {
     return isActive && [self lidClosed]
         && [[NSUserDefaults standardUserDefaults] integerForKey:DisplayKey] != DisplayKeepAwake
