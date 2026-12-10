@@ -11,6 +11,8 @@
 
 @interface LCMenuIconView : NSControl {
     BOOL isActive;
+    BOOL isConditional;
+    BOOL isDark;
     BOOL menuIsShown;
     
     IBOutlet NSMenu *menu;
@@ -29,6 +31,8 @@
 }
 
 @property(nonatomic, setter = setActive:) BOOL isActive;
+// Conditionally active: the cup gets a small "C" at its top right.
+@property(nonatomic, setter = setConditional:) BOOL isConditional;
 @property(retain) NSStatusItem *statusItem;
 @property(retain) NSMenu *menu;
 @end

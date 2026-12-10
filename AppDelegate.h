@@ -11,6 +11,7 @@
 #import <IOKit/pwr_mgt/IOPMLib.h>
 #import "LCMenuIconView.h"
 #import "ISToggleSwitch.h"
+#import "PowerConditions.h"
 
 // Workaround for bug in 64-bit SDK
 #ifndef __POWER__
@@ -25,29 +26,45 @@ enum {
 extern OSErr UpdateSystemActivity(UInt8 activity);
 #endif
 
+// What the user chose in the menu. Saved as the "Mode" default, so it survives a restart.
+typedef NS_ENUM(NSInteger, CaffeineMode) {
+    CaffeineModeActive = 0,        // keep the Mac awake
+    CaffeineModeConditional = 1,   // keep it awake until a battery condition hits
+    CaffeineModeDisabled = 2,      // let it sleep
+};
 
-
-@interface AppDelegate : NSObject {
-	BOOL isActive;
+@interface AppDelegate : NSObject <NSMenuDelegate> {
+	BOOL isActive;                 // keeping the Mac awake right now
 	BOOL userSessionIsActive;
 	NSTimer *timer;
 	NSTimer *timeoutTimer;
-	
+
+	CaffeineMode mode;
+	PowerConditions *conditions;
+	NSString *stopReason;          // why Conditionally active isn't keeping the Mac awake, or nil
+	BOOL onBattery;
+	int batteryLevel;
+	BOOL lidSleepDisabled;         // what we last set with pmset disablesleep
+	CFRunLoopSourceRef powerSourceNotification;
+
+	NSMenuItem *activeItem, *conditionalItem, *disabledItem;
+	NSMenuItem *noPowerItem, *dropItem, *belowItem, *lidItem;
+
 	LCMenuIconView *menuView;
 	IBOutlet NSMenu *menu;
 	IBOutlet NSWindow *firstTimeWindow;
 	IBOutlet NSMenuItem *infoMenuItem;
 	IBOutlet NSMenuItem *infoSeparatorItem;
-    
+
     IBOutlet NSWindow *accessibilityPermissionWindow;
     IBOutlet NSWindow *helpCenterWindow;
     IBOutlet NSWindow *feedbackWindow;
     IBOutlet NSWindow *donateWindow;
-    
+
     IBOutlet ISToggleSwitch *problemReportSwitch;
     IBOutlet NSPopover *problemReportInfoPopover;
     IBOutlet NSButton *problemReportInfoPopoverButton;
-    
+
     NSString *webBaseURL;
     IOPMAssertionID previousActivityAssertion;
     IOPMAssertionID previousIdleAssertion;
@@ -61,7 +78,7 @@ extern OSErr UpdateSystemActivity(UInt8 activity);
 - (void)activate;
 - (void)deactivate;
 - (BOOL)isActive;
-- (void)toggleActive:(id)sender;
+- (void)setMode:(CaffeineMode)newMode;
 
 - (void)userSessionDidResignActive:(NSNotification *)note;
 - (void)userSessionDidBecomeActive:(NSNotification *)note;

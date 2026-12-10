@@ -9,6 +9,24 @@
 #import "AppDelegate.h"
 #import <CoreServices/CoreServices.h>
 #import <ApplicationServices/ApplicationServices.h>
+#import <IOKit/ps/IOPowerSources.h>
+#import <IOKit/ps/IOPSKeys.h>
+
+static NSString *const ModeKey = @"Mode";
+static NSString *const NoPowerKey = @"NoPowerMinutes";
+static NSString *const DropKey = @"BatteryDropPercent";
+static NSString *const BelowKey = @"BatteryBelowPercent";
+static NSString *const LidKey = @"PreventLidSleep";
+// Testing aid: "battery 72" or "ac" overrides the real power state.
+static NSString *const SimulatedPowerKey = @"SimulatedPower";
+
+@interface AppDelegate ()
+- (void)evaluate;
+@end
+
+static void powerSourceChanged(void *context) {
+    [(AppDelegate *)context evaluate];
+}
 
 @implementation AppDelegate
 
@@ -18,52 +36,76 @@
 	[super init];
 	timer = [[NSTimer scheduledTimerWithTimeInterval:10.0 target:self selector:@selector(timer:) userInfo:nil repeats:YES] retain];
 	webBaseURL = @"https://www.intelliscapesolutions.com/apps/caffeine";
+	conditions = [[PowerConditions alloc] init];
+	batteryLevel = -1;
+	mode = CaffeineModeDisabled;
     
 	// Workaround for a bug in Snow Leopard where Caffeine would prevent the computer from going to sleep when another account was active.
 	userSessionIsActive = YES;
 	[[[NSWorkspace sharedWorkspace] notificationCenter] addObserver:self selector:@selector(userSessionDidResignActive:) name:NSWorkspaceSessionDidResignActiveNotification object:nil];
 	[[[NSWorkspace sharedWorkspace] notificationCenter] addObserver:self selector:@selector(userSessionDidBecomeActive:) name:NSWorkspaceSessionDidBecomeActiveNotification object:nil];
+	[[[NSWorkspace sharedWorkspace] notificationCenter] addObserver:self selector:@selector(systemDidWake:) name:NSWorkspaceDidWakeNotification object:nil];
 	return self;
 }
 
 - (void)awakeFromNib {
     menuView = [[LCMenuIconView alloc] initWithFrame:NSZeroRect];
     [menuView setMenu:menu];
-    [menuView setAction:@selector(toggleActive:)];
+    [menu setDelegate:self];
 	
     NSUserDefaults * defaults = [NSUserDefaults standardUserDefaults];
     NSMutableDictionary * defaultValues = [NSMutableDictionary dictionary];
     [defaultValues setObject:[NSNumber numberWithBool:NO] forKey:@"SuppressLaunchMessage"];
     [defaultValues setObject:[NSNumber numberWithBool:YES] forKey:@"SendProblemReports"];
+    [defaultValues setObject:@(CaffeineModeDisabled) forKey:ModeKey];
+    [defaultValues setObject:@180 forKey:NoPowerKey];
+    [defaultValues setObject:@50 forKey:DropKey];
+    [defaultValues setObject:@30 forKey:BelowKey];
+    [defaultValues setObject:@NO forKey:LidKey];
 	[defaults registerDefaults:defaultValues];
     [defaults synchronize];
+
+    [self buildMenu];
+    [self tidyPreferencesWindow];
+
+    // Start with lid sleep on; it's turned off again only while Caffeine keeps the Mac awake.
+    if([self lidSetupInstalled]) {
+        [self setLidSleepDisabled:NO];
+    } else if([defaults boolForKey:LidKey]) {
+        [defaults setBool:NO forKey:LidKey];  // the setup was removed
+    }
+
+    powerSourceNotification = IOPSNotificationCreateRunLoopSource(powerSourceChanged, self);
+    if(powerSourceNotification)
+        CFRunLoopAddSource(CFRunLoopGetCurrent(), powerSourceNotification, kCFRunLoopDefaultMode);
     
     if(![[NSUserDefaults standardUserDefaults] boolForKey:@"SuppressLaunchMessage"]) {
         [self showPreferences:nil];
     }
-	
-    if([[NSUserDefaults standardUserDefaults] boolForKey:@"ActivateOnLaunch"]) {
-		[self toggleActive:nil];
-    }
+
+    NSInteger saved = [defaults integerForKey:ModeKey];
+    if(saved < CaffeineModeActive || saved > CaffeineModeDisabled) saved = CaffeineModeDisabled;
+    [self setMode:saved];
 }
 
-# pragma mark - Activation & Deactivation Methods
+# pragma mark - Modes
 
-- (void)activateWithTimeoutDuration:(NSTimeInterval)interval {
-    if(![self checkForAccessibilityPermission]) {
-        return;
-    };
+- (void)setMode:(CaffeineMode)newMode {
 	if(timeoutTimer) [[timeoutTimer autorelease] invalidate];
 	timeoutTimer = nil;
-	if(interval > 0)
+	mode = newMode;
+	[[NSUserDefaults standardUserDefaults] setInteger:mode forKey:ModeKey];
+	[conditions reset];
+	[self evaluate];
+}
+
+- (void)activateWithTimeoutDuration:(NSTimeInterval)interval {
+	[self setMode:CaffeineModeActive];
+	if(interval > 0) {
 		timeoutTimer = [[NSTimer scheduledTimerWithTimeInterval:interval target:self selector:@selector(timeoutReached:) userInfo:nil repeats:NO] retain];
-	isActive = YES;
-	[menuView setActive:isActive];
-	
-	NSDictionary *info = [NSDictionary dictionaryWithObjectsAndKeys:[NSNumber numberWithDouble:interval ? interval : -1], @"duration", nil];
-	[[NSDistributedNotificationCenter defaultCenter] postNotificationName:@"com.intelliscapesolutions.caffeine.activation" object:nil userInfo:info];
-    
-    [self sendActivityAssertions];
+		// A timed activation can't outlive a restart: after one, Caffeine starts Disabled.
+		[[NSUserDefaults standardUserDefaults] setInteger:CaffeineModeDisabled forKey:ModeKey];
+	}
 }
 
 - (void)activate {
@@ -71,21 +113,7 @@
 }
 
 - (void)deactivate {
-	isActive = NO;
-	if(timeoutTimer) [[timeoutTimer autorelease] invalidate];
-	timeoutTimer = nil;
-	[menuView setActive:isActive];
-	
-	[[NSDistributedNotificationCenter defaultCenter] postNotificationName:@"com.intelliscapesolutions.caffeine.deactivation" object:nil userInfo:nil];
-    
-    if(previousActivityAssertion) {
-        IOPMAssertionRelease(previousActivityAssertion);
-        previousActivityAssertion = 0;
-    }
-    if(previousIdleAssertion) {
-        IOPMAssertionRelease(previousIdleAssertion);
-        previousIdleAssertion = 0;
-    }
+	[self setMode:CaffeineModeDisabled];
 }
 
 - (IBAction)activateWithTimeout:(id)sender {
@@ -98,21 +126,21 @@
 		[self activate];
 }
 
-- (void)toggleActive:(id)sender {
-	if(timeoutTimer) [[timeoutTimer autorelease] invalidate];
-	timeoutTimer = nil;
-	
-	if(isActive) {
-		[self deactivate];
-	} else {
-		int defaultMinutesDuration = [[NSUserDefaults standardUserDefaults] integerForKey:@"DefaultDuration"];
-		int seconds = defaultMinutesDuration*60;
-		if(seconds == -60) seconds = 2;
-		if(defaultMinutesDuration)
-			[self activateWithTimeoutDuration:seconds];
-		else
-			[self activate];
+- (void)chooseMode:(NSMenuItem *)sender {
+	if([sender tag] == CaffeineModeActive) {
+		// Active honours the default duration from the preferences, as a click on the icon used to.
+		NSInteger defaultMinutesDuration = [[NSUserDefaults standardUserDefaults] integerForKey:@"DefaultDuration"];
+		if(defaultMinutesDuration) {
+			[self activateWithTimeoutDuration:defaultMinutesDuration == -1 ? 2 : defaultMinutesDuration * 60];
+			return;
+		}
 	}
+	[self setMode:[sender tag]];
+}
+
+- (void)chooseCondition:(NSMenuItem *)sender {
+	[[NSUserDefaults standardUserDefaults] setInteger:[sender tag] forKey:[sender representedObject]];
+	[self evaluate];
 }
 
 - (void)timeoutReached:(NSTimer*)timer {
@@ -121,6 +149,322 @@
 
 - (BOOL)isActive {
 	return isActive;
+}
+
+// Decides whether to keep the Mac awake right now, and acts on it.
+- (void)evaluate {
+	NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+	[self readPowerState];
+	conditions.noPowerMinutes = [defaults integerForKey:NoPowerKey];
+	conditions.dropPercent = [defaults integerForKey:DropKey];
+	conditions.belowPercent = [defaults integerForKey:BelowKey];
+
+	[stopReason release];
+	stopReason = nil;
+	BOOL hold;
+	if(mode == CaffeineModeActive) {
+		hold = YES;
+	} else if(mode == CaffeineModeDisabled) {
+		hold = NO;
+	} else {
+		stopReason = [[conditions stopReasonOnBattery:onBattery level:batteryLevel now:[NSDate date]] retain];
+		hold = (stopReason == nil);
+	}
+	[self setHolding:hold];
+	[menuView setConditional:(mode == CaffeineModeConditional)];
+	[self applyLidSetting];
+}
+
+- (void)setHolding:(BOOL)hold {
+	if(hold == isActive) return;
+	isActive = hold;
+	[menuView setActive:isActive];
+	if(isActive) {
+		NSTimeInterval left = timeoutTimer ? [[timeoutTimer fireDate] timeIntervalSinceNow] : -1;
+		NSDictionary *info = [NSDictionary dictionaryWithObjectsAndKeys:[NSNumber numberWithDouble:left], @"duration", nil];
+		[[NSDistributedNotificationCenter defaultCenter] postNotificationName:@"com.intelliscapesolutions.caffeine.activation" object:nil userInfo:info];
+		[self sendActivityAssertions];
+	} else {
+		[[NSDistributedNotificationCenter defaultCenter] postNotificationName:@"com.intelliscapesolutions.caffeine.deactivation" object:nil userInfo:nil];
+		if(previousActivityAssertion) {
+			IOPMAssertionRelease(previousActivityAssertion);
+			previousActivityAssertion = 0;
+		}
+		if(previousIdleAssertion) {
+			IOPMAssertionRelease(previousIdleAssertion);
+			previousIdleAssertion = 0;
+		}
+	}
+}
+
+# pragma mark - Power State
+
+- (void)readPowerState {
+	onBattery = NO;
+	batteryLevel = -1;
+	CFTypeRef info = IOPSCopyPowerSourcesInfo();
+	if(info) {
+		CFStringRef providing = IOPSGetProvidingPowerSourceType(info);
+		onBattery = providing && CFEqual(providing, CFSTR(kIOPMBatteryPowerKey));
+		CFArrayRef list = IOPSCopyPowerSourcesList(info);
+		if(list) {
+			for(CFIndex i = 0; i < CFArrayGetCount(list); i++) {
+				CFDictionaryRef d = IOPSGetPowerSourceDescription(info, CFArrayGetValueAtIndex(list, i));
+				if(!d) continue;
+				CFStringRef type = CFDictionaryGetValue(d, CFSTR(kIOPSTypeKey));
+				if(!type || !CFEqual(type, CFSTR(kIOPSInternalBatteryType))) continue;
+				NSNumber *current = (NSNumber *)CFDictionaryGetValue(d, CFSTR(kIOPSCurrentCapacityKey));
+				NSNumber *max = (NSNumber *)CFDictionaryGetValue(d, CFSTR(kIOPSMaxCapacityKey));
+				if(current && max && [max doubleValue] > 0)
+					batteryLevel = (int)lround([current doubleValue] * 100.0 / [max doubleValue]);
+				break;
+			}
+			CFRelease(list);
+		}
+		CFRelease(info);
+	}
+
+	NSString *simulated = [[NSUserDefaults standardUserDefaults] stringForKey:SimulatedPowerKey];
+	if([simulated isEqualToString:@"ac"]) {
+		onBattery = NO;
+	} else if([simulated hasPrefix:@"battery "]) {
+		onBattery = YES;
+		batteryLevel = [[simulated substringFromIndex:8] intValue];
+	}
+}
+
+- (void)systemDidWake:(NSNotification *)note {
+	[self evaluate];
+}
+
+# pragma mark - Lid-Closed Mode
+
+// pmset disablesleep needs root; lid-setup.sh installs a sudoers rule for exactly these two commands.
+- (BOOL)runSudo:(NSArray *)arguments {
+	NSTask *task = [[[NSTask alloc] init] autorelease];
+	[task setLaunchPath:@"/usr/bin/sudo"];
+	[task setArguments:[@[@"-n"] arrayByAddingObjectsFromArray:arguments]];
+	[task setStandardInput:[NSFileHandle fileHandleWithNullDevice]];
+	[task setStandardOutput:[NSFileHandle fileHandleWithNullDevice]];
+	[task setStandardError:[NSFileHandle fileHandleWithNullDevice]];
+	@try {
+		[task launch];
+		[task waitUntilExit];
+	} @catch (NSException *e) {
+		return NO;
+	}
+	return [task terminationStatus] == 0;
+}
+
+- (BOOL)lidSetupInstalled {
+	return [self runSudo:@[@"-l", @"/usr/bin/pmset", @"-a", @"disablesleep", @"1"]];
+}
+
+- (BOOL)setLidSleepDisabled:(BOOL)disabled {
+	BOOL ok = [self runSudo:@[@"/usr/bin/pmset", @"-a", @"disablesleep", disabled ? @"1" : @"0"]];
+	if(ok) lidSleepDisabled = disabled;
+	else NSLog(@"Couldn't run pmset -a disablesleep %d", disabled);
+	return ok;
+}
+
+- (void)applyLidSetting {
+	BOOL want = isActive && [[NSUserDefaults standardUserDefaults] boolForKey:LidKey];
+	if(want != lidSleepDisabled)
+		[self setLidSleepDisabled:want];
+}
+
+- (void)toggleLid:(id)sender {
+	NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+	if([defaults boolForKey:LidKey]) {
+		[defaults setBool:NO forKey:LidKey];
+	} else if([self lidSetupInstalled]) {
+		[defaults setBool:YES forKey:LidKey];
+	} else {
+		[self showLidSetupAlert];
+		return;
+	}
+	[self evaluate];
+}
+
+- (void)showLidSetupAlert {
+	NSString *script = [[NSBundle mainBundle] pathForResource:@"lid-setup" ofType:@"sh"];
+	NSString *command = [NSString stringWithFormat:@"sudo \"%@\" install", script];
+
+	NSTextField *field = [NSTextField wrappingLabelWithString:command];
+	[field setSelectable:YES];
+	[field setFont:[NSFont monospacedSystemFontOfSize:11 weight:NSFontWeightRegular]];
+	[field setPreferredMaxLayoutWidth:300];
+	[field setFrame:NSMakeRect(0, 0, 300, [field fittingSize].height)];
+
+	NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+	[alert setMessageText:@"Lid-closed mode needs a one-time setup"];
+	[alert setInformativeText:@"Run this once in Terminal:"];
+	[alert setAccessoryView:field];
+	[alert addButtonWithTitle:@"Copy Command"];
+	[alert addButtonWithTitle:@"Cancel"];
+	[NSApp activateIgnoringOtherApps:YES];
+	if([alert runModal] == NSAlertFirstButtonReturn) {
+		NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
+		[pasteboard clearContents];
+		[pasteboard setString:command forType:NSPasteboardTypeString];
+	}
+}
+
+# pragma mark - Menu
+
+- (NSMenuItem *)addItem:(NSString *)title action:(SEL)action tag:(NSInteger)tag to:(NSMenu *)m {
+	NSMenuItem *item = [[[NSMenuItem alloc] initWithTitle:title action:action keyEquivalent:@""] autorelease];
+	[item setTarget:self];
+	[item setTag:tag];
+	[m addItem:item];
+	return item;
+}
+
+- (NSMenuItem *)addConditionItem:(NSString *)title key:(NSString *)key values:(NSArray *)values percent:(BOOL)percent {
+	NSMenuItem *item = [self addItem:title action:nil tag:0 to:menu];
+	[item setRepresentedObject:title];
+	NSMenu *sub = [[[NSMenu alloc] initWithTitle:title] autorelease];
+	[sub setAutoenablesItems:NO];
+	[[self addItem:@"Off" action:@selector(chooseCondition:) tag:0 to:sub] setRepresentedObject:key];
+	[sub addItem:[NSMenuItem separatorItem]];
+	for(NSNumber *value in values) {
+		NSString *valueTitle = percent ? [NSString stringWithFormat:@"%@%%", value] : [PowerConditions durationTitle:[value integerValue]];
+		[[self addItem:valueTitle action:@selector(chooseCondition:) tag:[value integerValue] to:sub] setRepresentedObject:key];
+	}
+	[item setSubmenu:sub];
+	return item;
+}
+
+- (void)buildMenu {
+	[menu removeAllItems];
+	[menu setAutoenablesItems:NO];
+
+	infoMenuItem = [self addItem:@"" action:nil tag:0 to:menu];
+	[infoMenuItem setEnabled:NO];
+	infoSeparatorItem = [NSMenuItem separatorItem];
+	[menu addItem:infoSeparatorItem];
+
+	activeItem = [self addItem:@"Active" action:@selector(chooseMode:) tag:CaffeineModeActive to:menu];
+	conditionalItem = [self addItem:@"Conditionally active" action:@selector(chooseMode:) tag:CaffeineModeConditional to:menu];
+	disabledItem = [self addItem:@"Disabled" action:@selector(chooseMode:) tag:CaffeineModeDisabled to:menu];
+	[menu addItem:[NSMenuItem separatorItem]];
+
+	if (@available(macOS 14.0, *)) {
+		[menu addItem:[NSMenuItem sectionHeaderWithTitle:@"Conditions"]];
+	} else {
+		[[self addItem:@"Conditions" action:nil tag:0 to:menu] setEnabled:NO];
+	}
+	noPowerItem = [self addConditionItem:@"No power for" key:NoPowerKey
+	                              values:@[@15, @30, @60, @120, @180, @240, @360, @480] percent:NO];
+	dropItem = [self addConditionItem:@"Battery drops by" key:DropKey
+	                           values:@[@10, @20, @30, @40, @50, @60, @70] percent:YES];
+	belowItem = [self addConditionItem:@"Battery below" key:BelowKey
+	                            values:@[@10, @15, @20, @25, @30, @40, @50] percent:YES];
+	[menu addItem:[NSMenuItem separatorItem]];
+
+	lidItem = [self addItem:@"Prevent sleep when lid is closed" action:@selector(toggleLid:) tag:0 to:menu];
+	[menu addItem:[NSMenuItem separatorItem]];
+
+	NSMenuItem *activeFor = [self addItem:@"Active for" action:nil tag:0 to:menu];
+	NSMenu *durations = [[[NSMenu alloc] initWithTitle:@"Active for"] autorelease];
+	[durations setAutoenablesItems:NO];
+	[self addItem:@"Indefinitely" action:@selector(activateWithTimeout:) tag:0 to:durations];
+	[durations addItem:[NSMenuItem separatorItem]];
+	for(NSNumber *minutes in @[@5, @10, @15, @30, @60, @120, @300])
+		[self addItem:[PowerConditions durationTitle:[minutes integerValue]] action:@selector(activateWithTimeout:) tag:[minutes integerValue] to:durations];
+	[activeFor setSubmenu:durations];
+
+	[self addItem:@"Preferences…" action:@selector(showPreferences:) tag:0 to:menu];
+	[self addItem:@"About Caffeine" action:@selector(showAbout:) tag:0 to:menu];
+	NSMenuItem *quit = [self addItem:@"Quit" action:@selector(terminate:) tag:0 to:menu];
+	[quit setTarget:NSApp];
+	[quit setKeyEquivalent:@"q"];
+}
+
+// "No power for          3 hours": the value right-aligned and dimmed, like the mockup.
+- (void)setConditionTitle:(NSMenuItem *)item value:(NSInteger)value percent:(BOOL)percent {
+	NSString *title = [item representedObject];
+	NSString *valueTitle = value == 0 ? @"Off"
+		: percent ? [NSString stringWithFormat:@"%ld%%", (long)value] : [PowerConditions durationTitle:value];
+	NSMutableParagraphStyle *style = [[[NSMutableParagraphStyle alloc] init] autorelease];
+	[style setTabStops:@[[[[NSTextTab alloc] initWithTextAlignment:NSTextAlignmentRight location:230 options:@{}] autorelease]]];
+	NSDictionary *attributes = @{NSFontAttributeName: [NSFont menuFontOfSize:0], NSParagraphStyleAttributeName: style};
+	NSMutableAttributedString *text = [[[NSMutableAttributedString alloc]
+		initWithString:[NSString stringWithFormat:@"%@\t%@", title, valueTitle] attributes:attributes] autorelease];
+	[text addAttribute:NSForegroundColorAttributeName value:[NSColor secondaryLabelColor]
+	             range:NSMakeRange([title length] + 1, [valueTitle length])];
+	[item setAttributedTitle:text];
+	for(NSMenuItem *choice in [[item submenu] itemArray])
+		[choice setState:(![choice isSeparatorItem] && [choice tag] == value) ? NSControlStateValueOn : NSControlStateValueOff];
+}
+
+- (NSString *)shortDuration:(NSTimeInterval)seconds {
+	int minutes = (int)(seconds / 60);
+	if(minutes < 60) return [NSString stringWithFormat:@"%d min", minutes];
+	return [NSString stringWithFormat:@"%d h %d min", minutes / 60, minutes % 60];
+}
+
+- (void)menuNeedsUpdate:(NSMenu *)m {
+	if(m != menu) return;
+	[self evaluate];
+	NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+
+	NSString *info = nil;
+	if(mode == CaffeineModeActive) {
+		if(timeoutTimer) {
+			NSTimeInterval left = [[timeoutTimer fireDate] timeIntervalSinceNow];
+			if(left >= 3600)
+				info = [NSString stringWithFormat:@"%02d:%02d left", (int)(left/3600), (int)(((int)left%3600)/60)];
+			else if(left >= 60)
+				info = [NSString stringWithFormat:@"%d minutes left", (int)(left/60)];
+			else
+				info = [NSString stringWithFormat:@"%d seconds left", (int)left];
+		} else {
+			info = @"Caffeine is active";
+		}
+	} else if(mode == CaffeineModeConditional) {
+		if(stopReason)
+			info = [NSString stringWithFormat:@"Not keeping awake · %@", stopReason];
+		else if(onBattery && [conditions since])
+			info = [NSString stringWithFormat:@"Keeping awake · on battery %@", [self shortDuration:-[[conditions since] timeIntervalSinceNow]]];
+		else
+			info = @"Keeping awake · on power";
+	}
+	[infoMenuItem setHidden:(info == nil)];
+	[infoSeparatorItem setHidden:(info == nil)];
+	if(info) [infoMenuItem setTitle:info];
+
+	[activeItem setState:mode == CaffeineModeActive ? NSControlStateValueOn : NSControlStateValueOff];
+	[conditionalItem setState:mode == CaffeineModeConditional ? NSControlStateValueOn : NSControlStateValueOff];
+	[disabledItem setState:mode == CaffeineModeDisabled ? NSControlStateValueOn : NSControlStateValueOff];
+	[self setConditionTitle:noPowerItem value:[defaults integerForKey:NoPowerKey] percent:NO];
+	[self setConditionTitle:dropItem value:[defaults integerForKey:DropKey] percent:YES];
+	[self setConditionTitle:belowItem value:[defaults integerForKey:BelowKey] percent:YES];
+	[lidItem setState:[defaults boolForKey:LidKey] ? NSControlStateValueOn : NSControlStateValueOff];
+}
+
+// The preferences window comes from the original nib: a click now opens the menu, and the
+// mode is remembered across launches, so "Activate Caffeine at launch" goes.
+- (void)tidyPreferencesWindow {
+	NSView *content = [firstTimeWindow contentView];
+	NSView *launchBox = nil;
+	for(NSView *view in [content subviews]) {
+		if([view isKindOfClass:[NSButton class]] && [[(NSButton *)view title] isEqualToString:@"Activate Caffeine at launch"])
+			launchBox = view;
+		if([view isKindOfClass:[NSTextField class]] && [[(NSTextField *)view stringValue] hasPrefix:@"Right-click"])
+			[(NSTextField *)view setStringValue:@"Click the menu bar icon to show the Caffeine menu."];
+	}
+	if(!launchBox) return;
+	CGFloat gap = 23;   // one checkbox row in the nib
+	CGFloat top = [launchBox frame].origin.y;
+	[launchBox setHidden:YES];
+	for(NSView *view in [content subviews]) {
+		NSRect f = [view frame];
+		if(view != launchBox && f.origin.y < top && f.origin.y > 50) {   // the rows below it, not the bottom buttons
+			f.origin.y += gap;
+			[view setFrame:f];
+		}
+	}
 }
 
 # pragma mark - Core Functionality
@@ -151,6 +495,7 @@
 }
 
 - (void)timer:(NSTimer*)timer {
+    [self evaluate];
     if(isActive && ![self screensaverIsRunning] && userSessionIsActive) {
         [self sendActivityAssertions];
     }
@@ -224,35 +569,20 @@
 	return NO;
 }
 
-- (void)menuNeedsUpdate:(NSMenu *)m {
-	if(isActive) {
-		[infoMenuItem setHidden:NO];
-		[infoSeparatorItem setHidden:NO];
-		if(timeoutTimer) {
-			NSTimeInterval left = [[timeoutTimer fireDate] timeIntervalSinceNow];
-			if(left >= 3600)
-				[infoMenuItem setTitle:[NSString stringWithFormat:@"%02d:%02d left", (int)(left/3600), (int)(((int)left%3600)/60)]];
-			else if(left >= 60)
-				[infoMenuItem setTitle:[NSString stringWithFormat:@"%d minutes left", (int)(left/60)]];
-			else
-				[infoMenuItem setTitle:[NSString stringWithFormat:@"%d seconds left", (int)left]];
-		}else{
-			[infoMenuItem setTitle:@"Caffeine is active"];
-		}
-	}else{
-		[infoMenuItem setHidden:YES];
-		[infoSeparatorItem setHidden:YES];
-	}
-}
-
 # pragma mark - Application Lifecycle Events
 
 - (void)applicationDidFinishLaunching:(NSNotification *)aNotification {
 
 }
 
+// Power assertions need no Accessibility permission, so Caffeine no longer asks for it.
 - (void)applicationDidBecomeActive:(NSNotification *)aNotification {
-    [self checkForAccessibilityPermission];
+}
+
+- (void)applicationWillTerminate:(NSNotification *)aNotification {
+    [self setHolding:NO];
+    if(lidSleepDisabled)
+        [self setLidSleepDisabled:NO];
 }
 
 # pragma mark - Accessibility Permissions
@@ -355,6 +685,12 @@
 # pragma mark - Maintenance & Memory Management
 
 - (void)dealloc {
+    if(powerSourceNotification) {
+        CFRunLoopRemoveSource(CFRunLoopGetCurrent(), powerSourceNotification, kCFRunLoopDefaultMode);
+        CFRelease(powerSourceNotification);
+    }
+    [conditions release];
+    [stopReason release];
     [timer invalidate];
     [timer release];
     [menuView release];

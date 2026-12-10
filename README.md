@@ -2,6 +2,37 @@
 # Caffeine
 ###### Don't let your Mac fall asleep.
 
+## This fork
+
+A fork of [IntelliScape's Caffeine](https://github.com/IntelliScape/caffeine) 1.1.4. What's different:
+
+- **A click opens the menu** instead of toggling. The menu has three modes:
+  - **Active** keeps the Mac awake (it honours the default duration in Preferences; "Active for" sets a time).
+  - **Conditionally active** keeps it awake on power, and on battery until a condition hits. The cup gets a small "C".
+  - **Disabled** lets the Mac sleep.
+- **Conditions** (each has a submenu; "Off" turns it off; any one that hits is enough). They count only on battery.
+  Plugging the charger in keeps the Mac awake again and starts the counting over.
+  - *No power for*: 3 hours by default.
+  - *Battery drops by*: since the charger was unplugged, 50 percentage points by default.
+  - *Battery below*: 30% by default.
+- **Prevent sleep when lid is closed** (off by default). While Caffeine keeps the Mac awake, closing the lid
+  doesn't put it to sleep. macOS allows that only through `pmset -a disablesleep`, which needs root, so it takes a
+  one-time setup: turning the option on shows the command, `sudo /Applications/Caffeine.app/Contents/Resources/lid-setup.sh install`.
+  It installs a sudoers rule for exactly `pmset -a disablesleep 0|1` (for the user who ran it) and a watchdog that
+  turns lid sleep back on whenever Caffeine isn't running. `sudo .../lid-setup.sh uninstall` removes both. A MacBook
+  kept awake with its lid closed in a bag gets warm.
+- The mode is remembered across launches (it replaces "Activate Caffeine at launch").
+- No Accessibility permission: the power assertions Caffeine uses don't need it.
+- Bundle id `io.github.salihmarangoz.caffeine`; macOS 12 or later.
+
+Build: `./build.sh` (ad hoc signed; set `CAFFEINE_SIGN_IDENTITY`, and optionally `CAFFEINE_SIGN_KEYCHAIN` and
+`CAFFEINE_SIGN_KEYCHAIN_PASSWORD_FILE`, to sign with your own identity), `./build.sh test` for the condition tests,
+`./build.sh install` to replace `/Applications/Caffeine.app`. For testing without unplugging,
+`defaults write io.github.salihmarangoz.caffeine SimulatedPower "battery 25"` (or `"ac"`) overrides the power
+state; `defaults delete io.github.salihmarangoz.caffeine SimulatedPower` ends it.
+
+The original README follows.
+
 Caffeine is a tiny program that keeps your Mac awake, useful for ensuring that long running tasks aren't interrupted by your computer going to sleep.
 
 ### Installation

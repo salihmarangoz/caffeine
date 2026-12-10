@@ -8,7 +8,7 @@
 
 
 @implementation LCMenuIconView
-@synthesize isActive, statusItem, menu;
+@synthesize isActive, isConditional, statusItem, menu;
 
 - (id)initWithFrame:(NSRect)r {
     self = [super initWithFrame:r];
@@ -33,11 +33,24 @@
     
     [statusItem drawStatusBarBackgroundInRect:r withHighlight:menuIsShown];
     [i drawAtPoint:p fromRect:NSZeroRect operation:NSCompositeSourceOver fraction:1];
+    if(isConditional) {
+        NSDictionary *attrs = @{NSFontAttributeName: [NSFont systemFontOfSize:8 weight:NSFontWeightHeavy],
+                                NSForegroundColorAttributeName: isDark ? [NSColor whiteColor] : [NSColor blackColor]};
+        NSAttributedString *c = [[[NSAttributedString alloc] initWithString:@"C" attributes:attrs] autorelease];
+        NSSize cs = [c size];
+        // Top right corner of the cup, where the steam leaves room.
+        [c drawAtPoint:NSMakePoint(p.x + [i size].width - cs.width + 2, p.y + [i size].height - cs.height + 1)];
+    }
     [self setNeedsDisplay];
 }
 
 - (void)setActive:(BOOL)flag {
     isActive = flag;
+    [self setNeedsDisplay:YES];
+}
+
+- (void)setConditional:(BOOL)flag {
+    isConditional = flag;
     [self setNeedsDisplay:YES];
 }
 
@@ -49,18 +62,9 @@
     [self setNeedsDisplay:YES];
 }
 
+// A click shows the menu (the mode is chosen there); it no longer toggles Caffeine.
 - (void)mouseDown:(NSEvent*)e {
-    if([e modifierFlags] & (NSCommandKeyMask | NSControlKeyMask))
-        return [self rightMouseDown:e];
-    
-    [NSApp sendAction:action to:target from:self];
-}
-
-- (void)mouseUp:(NSEvent *)theEvent {
-    if([NSDate timeIntervalSinceReferenceDate] - lastMouseUp < 0.2) {
-        [NSApp sendAction:@selector(showPreferences:) to:nil from:nil];
-        lastMouseUp = 0;
-    } else lastMouseUp = [NSDate timeIntervalSinceReferenceDate];
+    [self rightMouseDown:e];
 }
 
 - (void)setAction:(SEL)a {
@@ -74,6 +78,7 @@
 # pragma mark - System/Menu Bar Theme Methods
 
 - (void)setLightMode {
+    isDark = NO;
     activeImage = [NSImage imageNamed:@"active"];
     inactiveImage = [NSImage imageNamed:@"inactive"];
     
@@ -89,6 +94,7 @@
 }
 
 - (void)setDarkMode {
+    isDark = YES;
     activeImage = [NSImage imageNamed:@"highlightactive"];
     inactiveImage = [NSImage imageNamed:@"highlighted"];
     highlightImage = [NSImage imageNamed:@"highlighted"];

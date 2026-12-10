@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5A1E00010000000000000003 /* PowerConditions.m in Sources */ = {isa = PBXBuildFile; fileRef = 5A1E00010000000000000002 /* PowerConditions.m */; };
+		5A1E00010000000000000005 /* lid-setup.sh in Resources */ = {isa = PBXBuildFile; fileRef = 5A1E00010000000000000004 /* lid-setup.sh */; };
 		8D11072A0486CEB800E47090 /* MainMenu.nib in Resources */ = {isa = PBXBuildFile; fileRef = 29B97318FDCFA39411CA2CEA /* MainMenu.nib */; };
 		8D11072B0486CEB800E47090 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 089C165CFE840E0CC02AAC07 /* InfoPlist.strings */; };
 		8D11072D0486CEB800E47090 /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = 29B97316FDCFA39411CA2CEA /* main.m */; settings = {ATTRIBUTES = (); }; };
@@ -35,6 +37,9 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		5A1E00010000000000000001 /* PowerConditions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PowerConditions.h; sourceTree = "<group>"; };
+		5A1E00010000000000000002 /* PowerConditions.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = PowerConditions.m; sourceTree = "<group>"; };
+		5A1E00010000000000000004 /* lid-setup.sh */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.script.sh; path = "lid-setup.sh"; sourceTree = "<group>"; };
 		089C165DFE840E0CC02AAC07 /* English */ = {isa = PBXFileReference; fileEncoding = 10; lastKnownFileType = text.plist.strings; name = English; path = English.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		1058C7A1FEA54F0111CA2CBB /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = /System/Library/Frameworks/Cocoa.framework; sourceTree = "<absolute>"; };
 		13E42FB307B3F0F600E4EEF1 /* CoreData.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreData.framework; path = /System/Library/Frameworks/CoreData.framework; sourceTree = "<absolute>"; };
@@ -96,6 +101,8 @@
 			children = (
 				E2DE1BF10A1E7FAF00997829 /* AppDelegate.h */,
 				E2DE1BF20A1E7FAF00997829 /* AppDelegate.m */,
+				5A1E00010000000000000001 /* PowerConditions.h */,
+				5A1E00010000000000000002 /* PowerConditions.m */,
 				E2C558271050A00B0087103D /* LCMenuIconView.h */,
 				E2C558281050A00B0087103D /* LCMenuIconView.m */,
 				F730620423E7E7AE00983C47 /* ISToggleSwitch.h */,
@@ -169,6 +176,7 @@
 				E2DE1CB20A1F38A500997829 /* Localizable.strings */,
 				E2DE1C510A1E96B000997829 /* Caffeine.icns */,
 				E26E99B10DF6D65C00560CC1 /* Caffeine.sdef */,
+				5A1E00010000000000000004 /* lid-setup.sh */,
 				8D1107310486CEB800E47090 /* Info.plist */,
 				089C165CFE840E0CC02AAC07 /* InfoPlist.strings */,
 				29B97318FDCFA39411CA2CEA /* MainMenu.nib */,
@@ -270,6 +278,7 @@
 				F7F3B8FC246A6788001088D8 /* inactive@2x.png in Resources */,
 				F7F3B8FB246A6788001088D8 /* highlighted@2x.png in Resources */,
 				E26E9A8C0DF6E32500560CC1 /* Caffeine.sdef in Resources */,
+				5A1E00010000000000000005 /* lid-setup.sh in Resources */,
 				F79DB71121ADE39D00CA9977 /* active.png in Resources */,
 				F79DB71321ADE39D00CA9977 /* inactive.png in Resources */,
 			);
@@ -284,6 +293,7 @@
 			files = (
 				8D11072D0486CEB800E47090 /* main.m in Sources */,
 				E2DE1BF30A1E7FAF00997829 /* AppDelegate.m in Sources */,
+				5A1E00010000000000000003 /* PowerConditions.m in Sources */,
 				E26E9A910DF6E33200560CC1 /* AppCategory.m in Sources */,
 				E2C558291050A00B0087103D /* LCMenuIconView.m in Sources */,
 				F730620623E7E7AE00983C47 /* ISToggleSwitch.m in Sources */,
@@ -343,8 +353,8 @@
 				INFOPLIST_FILE = Info.plist;
 				INSTALL_PATH = "$(HOME)/Applications";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 11.5;
-				PRODUCT_BUNDLE_IDENTIFIER = com.intelliscapesolutions.caffeine;
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.salihmarangoz.caffeine;
 				PRODUCT_NAME = Caffeine;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = macosx;
@@ -364,8 +374,8 @@
 				INFOPLIST_FILE = Info.plist;
 				INSTALL_PATH = "$(HOME)/Applications";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 11.5;
-				PRODUCT_BUNDLE_IDENTIFIER = com.intelliscapesolutions.caffeine;
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.salihmarangoz.caffeine;
 				PRODUCT_NAME = Caffeine;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = macosx;
@@ -427,8 +437,8 @@
 				INFOPLIST_FILE = Info.plist;
 				INSTALL_PATH = "$(HOME)/Applications";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MACOSX_DEPLOYMENT_TARGET = 11.5;
-				PRODUCT_BUNDLE_IDENTIFIER = com.intelliscapesolutions.caffeine;
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.salihmarangoz.caffeine;
 				PRODUCT_NAME = Caffeine;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = macosx;
