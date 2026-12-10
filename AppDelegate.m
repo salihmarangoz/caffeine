@@ -19,6 +19,7 @@ static NSString *const DropKey = @"BatteryDropPercent";
 static NSString *const BelowKey = @"BatteryBelowPercent";
 static NSString *const LidKey = @"PreventLidSleep";
 static NSString *const RememberKey = @"RememberMode";
+static NSString *const DisplaySleepKey = @"AllowDisplaySleep";
 // Testing aid: "battery 72" or "ac" overrides the real power state.
 static NSString *const SimulatedPowerKey = @"SimulatedPower";
 
@@ -65,6 +66,7 @@ static void powerSourceChanged(void *context) {
     [defaultValues setObject:@30 forKey:BelowKey];
     [defaultValues setObject:@NO forKey:LidKey];
     [defaultValues setObject:@YES forKey:RememberKey];
+    [defaultValues setObject:@YES forKey:DisplaySleepKey];
 	[defaults registerDefaults:defaultValues];
     [defaults synchronize];
 
@@ -192,14 +194,7 @@ static void powerSourceChanged(void *context) {
 		[self sendActivityAssertions];
 	} else {
 		[[NSDistributedNotificationCenter defaultCenter] postNotificationName:@"com.intelliscapesolutions.caffeine.deactivation" object:nil userInfo:nil];
-		if(previousActivityAssertion) {
-			IOPMAssertionRelease(previousActivityAssertion);
-			previousActivityAssertion = 0;
-		}
-		if(previousIdleAssertion) {
-			IOPMAssertionRelease(previousIdleAssertion);
-			previousIdleAssertion = 0;
-		}
+		[self releaseAssertions];
 	}
 }
 
@@ -368,6 +363,7 @@ static void powerSourceChanged(void *context) {
 	                            values:@[@10, @15, @20, @25, @30, @40, @50, @60, @70, @80, @90] percent:YES];
 	[menu addItem:[NSMenuItem separatorItem]];
 
+	displayItem = [self addItem:@"Allow display sleep" action:@selector(toggleDisplaySleep:) tag:0 to:menu];
 	lidItem = [self addItem:@"Prevent sleep when lid is closed" action:@selector(toggleLid:) tag:0 to:menu];
 	[menu addItem:[NSMenuItem separatorItem]];
 
@@ -462,6 +458,7 @@ static void powerSourceChanged(void *context) {
 	[self setConditionTitle:dropItem value:[defaults integerForKey:DropKey] percent:YES];
 	[self setConditionTitle:belowItem value:[defaults integerForKey:BelowKey] percent:YES];
 	[lidItem setState:[defaults boolForKey:LidKey] ? NSControlStateValueOn : NSControlStateValueOff];
+	[displayItem setState:[defaults boolForKey:DisplaySleepKey] ? NSControlStateValueOn : NSControlStateValueOff];
 
 	BOOL timed = (mode == CaffeineModeActive && timeoutTimer);
 	[self setItem:activeForItem value:timed ? [self timeLeft:[[timeoutTimer fireDate] timeIntervalSinceNow]] : nil];
@@ -493,21 +490,34 @@ static void powerSourceChanged(void *context) {
 
 # pragma mark - Core Functionality
 
+// With "Allow display sleep" (the default) Caffeine only keeps the system awake: the screen
+// still dims and sleeps as System Settings say. Without it, as in the original Caffeine, it also
+// keeps the screen on and tells macOS the user is active (no screen saver, no lock).
 - (void)sendActivityAssertions {
     CFStringRef assertionReason = CFSTR("Caffeine is Active");
-    IOPMAssertionID activityAssertionID;
-    IOReturn activityResult = IOPMAssertionDeclareUserActivity(assertionReason, kIOPMUserActiveLocal, &activityAssertionID);
-    if(activityResult == kIOReturnSuccess) {
+    BOOL allowDisplaySleep = [[NSUserDefaults standardUserDefaults] boolForKey:DisplaySleepKey];
+
+    if(allowDisplaySleep) {
         if(previousActivityAssertion) {
             IOPMAssertionRelease(previousActivityAssertion);
+            previousActivityAssertion = 0;
         }
-        previousActivityAssertion = activityAssertionID;
-    }else{
-        NSLog(@"Failed to create activity assertion");
+    } else {
+        IOPMAssertionID activityAssertionID;
+        IOReturn activityResult = IOPMAssertionDeclareUserActivity(assertionReason, kIOPMUserActiveLocal, &activityAssertionID);
+        if(activityResult == kIOReturnSuccess) {
+            if(previousActivityAssertion) {
+                IOPMAssertionRelease(previousActivityAssertion);
+            }
+            previousActivityAssertion = activityAssertionID;
+        }else{
+            NSLog(@"Failed to create activity assertion");
+        }
     }
     
+    CFStringRef type = allowDisplaySleep ? kIOPMAssertionTypePreventUserIdleSystemSleep : kIOPMAssertionTypePreventUserIdleDisplaySleep;
     IOPMAssertionID preventIdleAssertionID;
-    IOReturn idleResult = IOPMAssertionCreateWithDescription(kIOPMAssertionTypePreventUserIdleDisplaySleep, assertionReason, NULL, NULL, NULL, 0, NULL, &preventIdleAssertionID );
+    IOReturn idleResult = IOPMAssertionCreateWithDescription(type, assertionReason, NULL, NULL, NULL, 0, NULL, &preventIdleAssertionID );
     if(idleResult == kIOReturnSuccess) {
         if(previousIdleAssertion) {
             IOPMAssertionRelease(previousIdleAssertion);
@@ -515,6 +525,26 @@ static void powerSourceChanged(void *context) {
         previousIdleAssertion = preventIdleAssertionID;
     }else{
         NSLog(@"Failed to create idle assertion");
+    }
+}
+
+- (void)releaseAssertions {
+    if(previousActivityAssertion) {
+        IOPMAssertionRelease(previousActivityAssertion);
+        previousActivityAssertion = 0;
+    }
+    if(previousIdleAssertion) {
+        IOPMAssertionRelease(previousIdleAssertion);
+        previousIdleAssertion = 0;
+    }
+}
+
+- (void)toggleDisplaySleep:(id)sender {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setBool:![defaults boolForKey:DisplaySleepKey] forKey:DisplaySleepKey];
+    if(isActive) {
+        [self releaseAssertions];
+        [self sendActivityAssertions];
     }
 }
 

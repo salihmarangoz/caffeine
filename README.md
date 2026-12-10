@@ -16,6 +16,8 @@ A fork of [IntelliScape's Caffeine](https://github.com/IntelliScape/caffeine) 1.
   - *No power for*: 3 hours by default.
   - *Battery drops by*: since the charger was unplugged, 50 percentage points by default (10 to 90).
   - *Battery below*: 30% by default (10% to 90%).
+- **Allow display sleep** (on by default): Caffeine keeps only the system awake, and the screen dims and sleeps as
+  System Settings say. Off, as in the original Caffeine, it also keeps the screen on (no screen saver, no lock).
 - **Prevent sleep when lid is closed** (off by default). While Caffeine keeps the Mac awake, closing the lid
   doesn't put it to sleep. macOS allows that only through `pmset -a disablesleep`, which needs root, so it takes a
   one-time setup: turning the option on shows the command, `sudo /Applications/Caffeine.app/Contents/Resources/lid-setup.sh install`.

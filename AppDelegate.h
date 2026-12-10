@@ -48,7 +48,7 @@ typedef NS_ENUM(NSInteger, CaffeineMode) {
 	CFRunLoopSourceRef powerSourceNotification;
 
 	NSMenuItem *activeItem, *conditionalItem, *disabledItem;
-	NSMenuItem *noPowerItem, *dropItem, *belowItem, *lidItem;
+	NSMenuItem *noPowerItem, *dropItem, *belowItem, *lidItem, *displayItem;
 	NSMenuItem *activeForItem;
 	NSInteger timedMinutes;         // the "Active for" choice while its timer runs
 
