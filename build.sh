@@ -61,7 +61,7 @@ build() {
 
 install_app() {
 	build
-	osascript -e 'tell application id "io.github.salihmarangoz.caffeine" to quit' 2>/dev/null || true
+	# SIGTERM, not an Apple Event: no Automation prompt. The new copy turns lid sleep back on at launch.
 	pkill -x Caffeine 2>/dev/null || true
 	sleep 1
 	rm -rf /Applications/Caffeine.app

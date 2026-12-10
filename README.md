@@ -22,9 +22,9 @@ A fork of [IntelliScape's Caffeine](https://github.com/IntelliScape/caffeine) 1.
   It installs a sudoers rule for exactly `pmset -a disablesleep 0|1` (for the user who ran it) and a watchdog that
   turns lid sleep back on whenever Caffeine isn't running. `sudo .../lid-setup.sh uninstall` removes both. A MacBook
   kept awake with its lid closed in a bag gets warm.
-- Preferences: "Remember the last Caffeine choice at login" replaces "Automatically start Caffeine at login" and
-  "Activate Caffeine at launch". On, Caffeine opens at login and goes back to the last mode; off, it doesn't open at
-  login and starts Disabled.
+- Preferences: "Start Caffeine on startup" (the login item; it was "Automatically start Caffeine at login") and
+  "Remember the last Caffeine choice at login" (on by default: Caffeine goes back to the last mode when it starts;
+  off, it starts Disabled; it replaces "Activate Caffeine at launch").
 - No Accessibility permission: the power assertions Caffeine uses don't need it.
 - Bundle id `io.github.salihmarangoz.caffeine`; macOS 12 or later.
 

@@ -18,6 +18,7 @@ static NSString *const NoPowerKey = @"NoPowerMinutes";
 static NSString *const DropKey = @"BatteryDropPercent";
 static NSString *const BelowKey = @"BatteryBelowPercent";
 static NSString *const LidKey = @"PreventLidSleep";
+static NSString *const RememberKey = @"RememberMode";
 // Testing aid: "battery 72" or "ac" overrides the real power state.
 static NSString *const SimulatedPowerKey = @"SimulatedPower";
 
@@ -63,6 +64,7 @@ static void powerSourceChanged(void *context) {
     [defaultValues setObject:@50 forKey:DropKey];
     [defaultValues setObject:@30 forKey:BelowKey];
     [defaultValues setObject:@NO forKey:LidKey];
+    [defaultValues setObject:@YES forKey:RememberKey];
 	[defaults registerDefaults:defaultValues];
     [defaults synchronize];
 
@@ -84,8 +86,8 @@ static void powerSourceChanged(void *context) {
         [self showPreferences:nil];
     }
 
-    // The last mode comes back only when "Remember the last Caffeine choice at login" is on.
-    NSInteger saved = [self startsAtLogin] ? [defaults integerForKey:ModeKey] : CaffeineModeDisabled;
+    // The last mode comes back when "Remember the last Caffeine choice at login" is on (the default).
+    NSInteger saved = [defaults boolForKey:RememberKey] ? [defaults integerForKey:ModeKey] : CaffeineModeDisabled;
     if(saved < CaffeineModeActive || saved > CaffeineModeDisabled) saved = CaffeineModeDisabled;
     [self setMode:saved];
 }
@@ -466,31 +468,26 @@ static void powerSourceChanged(void *context) {
 	[self checkChoice:timed ? timedMinutes : (mode == CaffeineModeActive ? 0 : -2) in:activeForItem];
 }
 
-// The preferences window comes from the original nib: a click now opens the menu, the login
-// checkbox also brings the last mode back, and "Activate Caffeine at launch" goes.
+// The preferences window comes from the original nib. A click now opens the menu; the login
+// checkbox becomes "Start Caffeine on startup", and "Activate Caffeine at launch" becomes
+// "Remember the last Caffeine choice at login" (on by default; off, Caffeine starts Disabled).
 - (void)tidyPreferencesWindow {
-	NSView *content = [firstTimeWindow contentView];
-	NSView *launchBox = nil;
-	for(NSView *view in [content subviews]) {
-		if([view isKindOfClass:[NSButton class]] && [[(NSButton *)view title] isEqualToString:@"Activate Caffeine at launch"])
-			launchBox = view;
-		if([view isKindOfClass:[NSButton class]] && [[(NSButton *)view title] isEqualToString:@"Automatically start Caffeine at login"]) {
-			[(NSButton *)view setTitle:@"Remember the last Caffeine choice at login"];
-			[(NSButton *)view sizeToFit];
+	for(NSView *view in [[firstTimeWindow contentView] subviews]) {
+		if([view isKindOfClass:[NSButton class]]) {
+			NSButton *button = (NSButton *)view;
+			if([[button title] isEqualToString:@"Automatically start Caffeine at login"]) {
+				[button setTitle:@"Start Caffeine on startup"];
+				[button sizeToFit];
+			} else if([[button title] isEqualToString:@"Activate Caffeine at launch"]) {
+				[button unbind:NSValueBinding];
+				[button bind:NSValueBinding toObject:[NSUserDefaultsController sharedUserDefaultsController]
+				 withKeyPath:[@"values." stringByAppendingString:RememberKey] options:nil];
+				[button setTitle:@"Remember the last Caffeine choice at login"];
+				[button sizeToFit];
+			}
 		}
 		if([view isKindOfClass:[NSTextField class]] && [[(NSTextField *)view stringValue] hasPrefix:@"Right-click"])
 			[(NSTextField *)view setStringValue:@"Click the menu bar icon to show the Caffeine menu."];
-	}
-	if(!launchBox) return;
-	CGFloat gap = 23;   // one checkbox row in the nib
-	CGFloat top = [launchBox frame].origin.y;
-	[launchBox setHidden:YES];
-	for(NSView *view in [content subviews]) {
-		NSRect f = [view frame];
-		if(view != launchBox && f.origin.y < top && f.origin.y > 50) {   // the rows below it, not the bottom buttons
-			f.origin.y += gap;
-			[view setFrame:f];
-		}
 	}
 }
 
@@ -560,9 +557,7 @@ static void powerSourceChanged(void *context) {
 	return NULL;
 }
 
-// The "Remember the last Caffeine choice at login" checkbox is bound to this key: when it's on,
-// Caffeine opens at login and goes back to the last mode; when it's off, it doesn't open at
-// login, and starts Disabled when opened by hand.
+// The "Start Caffeine on startup" checkbox is bound to this key: Caffeine as a login item.
 - (BOOL)startsAtLogin {
 	if (@available(macOS 13.0, *))
 		return [[SMAppService mainAppService] status] == SMAppServiceStatusEnabled;
