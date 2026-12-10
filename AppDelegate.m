@@ -750,35 +750,23 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 
 # pragma mark - Help & Feedback Window Utility Methods
 
+// Help and feedback for this fork go to its GitHub issues, not to IntelliScape (Donate still goes there).
+static NSString *const ForkIssuesURL = @"https://github.com/salihmarangoz/caffeine/issues";
+
 -(IBAction)launchHelpCenter:(id)sender {
-    [helpCenterWindow center];
-    [helpCenterWindow setIsVisible:YES];
-    [helpCenterWindow makeKeyAndOrderFront:nil];
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:ForkIssuesURL]];
 }
 
 -(IBAction)launchSupport:(id)sender {
-    [[NSWorkspace sharedWorkspace] openURL:
-     [NSURL URLWithString:[NSString stringWithFormat:@"%@%@", webBaseURL, @"/support"]]];
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:ForkIssuesURL]];
 }
 
 -(IBAction)launchSupportAccessibility:(id)sender {
-    [[NSWorkspace sharedWorkspace] openURL:
-     [NSURL URLWithString:[NSString stringWithFormat:@"%@%@", webBaseURL, @"/support/permissions"]]];
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:ForkIssuesURL]];
 }
 
 -(IBAction)launchFeedback:(id)sender {
-    NSURL *nsurl=[NSURL URLWithString:[NSString stringWithFormat:@"%@%@", webBaseURL, @"/feedback"]];
-    if (NSClassFromString(@"WKWebView")) {
-        NSURLRequest *nsrequest=[NSURLRequest requestWithURL:nsurl];
-        WKWebView *feedbackWebView = [[WKWebView alloc] initWithFrame:[[feedbackWindow contentView] frame]];
-        [feedbackWebView loadRequest:nsrequest];
-        [[feedbackWindow contentView] addSubview:feedbackWebView];
-        [feedbackWindow center];
-        [feedbackWindow setIsVisible:YES];
-        [feedbackWindow makeKeyAndOrderFront:nil];
-    }else{
-        [[NSWorkspace sharedWorkspace] openURL:nsurl];
-    }
+    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:ForkIssuesURL]];
 }
 
 -(IBAction)launchDonate:(id)sender {

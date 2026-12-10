@@ -29,7 +29,13 @@ A fork of [IntelliScape's Caffeine](https://github.com/IntelliScape/caffeine) 1.
   "Remember the last Caffeine choice at login" (on by default: Caffeine goes back to the last mode when it starts;
   off, it starts Disabled; it replaces "Activate Caffeine at launch").
 - No Accessibility permission: the power assertions Caffeine uses don't need it.
-- Bundle id `io.github.salihmarangoz.caffeine`; macOS 12 or later.
+- Help & Feedback opens this fork's [issues](https://github.com/salihmarangoz/caffeine/issues); Donate still goes to IntelliScape.
+- Bundle id `io.github.salihmarangoz.caffeine`; macOS 12 or later, Apple silicon and Intel.
+
+Install: download the zip from [Releases](https://github.com/salihmarangoz/caffeine/releases), unzip it and move
+`Caffeine.app` to Applications. It isn't signed with an Apple Developer ID, so macOS blocks the first open: click
+Done, then System Settings → Privacy & Security → Open Anyway, or run
+`xattr -dr com.apple.quarantine /Applications/Caffeine.app`.
 
 Build: `./build.sh` (ad hoc signed; set `CAFFEINE_SIGN_IDENTITY`, and optionally `CAFFEINE_SIGN_KEYCHAIN` and
 `CAFFEINE_SIGN_KEYCHAIN_PASSWORD_FILE`, to sign with your own identity), `./build.sh test` for the condition tests,
