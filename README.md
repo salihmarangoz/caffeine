@@ -1,4 +1,4 @@
-<img src="docs/icon.png" width="128" alt="Caffeine icon">
+<img src="Caffeine.png" width="128" alt="Caffeine icon">
 
 # Caffeine
 ###### Don't let your Mac fall asleep, until it should.
