@@ -11,6 +11,7 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <IOKit/ps/IOPowerSources.h>
 #import <IOKit/ps/IOPSKeys.h>
+#import <ServiceManagement/ServiceManagement.h>
 
 static NSString *const ModeKey = @"Mode";
 static NSString *const NoPowerKey = @"NoPowerMinutes";
@@ -83,7 +84,8 @@ static void powerSourceChanged(void *context) {
         [self showPreferences:nil];
     }
 
-    NSInteger saved = [defaults integerForKey:ModeKey];
+    // The last mode comes back only when "Remember the last Caffeine choice at login" is on.
+    NSInteger saved = [self startsAtLogin] ? [defaults integerForKey:ModeKey] : CaffeineModeDisabled;
     if(saved < CaffeineModeActive || saved > CaffeineModeDisabled) saved = CaffeineModeDisabled;
     [self setMode:saved];
 }
@@ -443,14 +445,18 @@ static void powerSourceChanged(void *context) {
 	[lidItem setState:[defaults boolForKey:LidKey] ? NSControlStateValueOn : NSControlStateValueOff];
 }
 
-// The preferences window comes from the original nib: a click now opens the menu, and the
-// mode is remembered across launches, so "Activate Caffeine at launch" goes.
+// The preferences window comes from the original nib: a click now opens the menu, the login
+// checkbox also brings the last mode back, and "Activate Caffeine at launch" goes.
 - (void)tidyPreferencesWindow {
 	NSView *content = [firstTimeWindow contentView];
 	NSView *launchBox = nil;
 	for(NSView *view in [content subviews]) {
 		if([view isKindOfClass:[NSButton class]] && [[(NSButton *)view title] isEqualToString:@"Activate Caffeine at launch"])
 			launchBox = view;
+		if([view isKindOfClass:[NSButton class]] && [[(NSButton *)view title] isEqualToString:@"Automatically start Caffeine at login"]) {
+			[(NSButton *)view setTitle:@"Remember the last Caffeine choice at login"];
+			[(NSButton *)view sizeToFit];
+		}
 		if([view isKindOfClass:[NSTextField class]] && [[(NSTextField *)view stringValue] hasPrefix:@"Right-click"])
 			[(NSTextField *)view setStringValue:@"Click the menu bar icon to show the Caffeine menu."];
 	}
@@ -533,7 +539,12 @@ static void powerSourceChanged(void *context) {
 	return NULL;
 }
 
+// The "Remember the last Caffeine choice at login" checkbox is bound to this key: when it's on,
+// Caffeine opens at login and goes back to the last mode; when it's off, it doesn't open at
+// login, and starts Disabled when opened by hand.
 - (BOOL)startsAtLogin {
+	if (@available(macOS 13.0, *))
+		return [[SMAppService mainAppService] status] == SMAppServiceStatusEnabled;
 	LSSharedFileListRef loginItems = LSSharedFileListCreate(NULL, kLSSharedFileListSessionLoginItems, NULL);
 	LSSharedFileListItemRef item = [self applicationItemInList:loginItems];
 	BOOL starts = (item != NULL);
@@ -544,6 +555,14 @@ static void powerSourceChanged(void *context) {
 
 - (void)setStartsAtLogin:(BOOL)start {
 	if(start == [self startsAtLogin]) return;
+
+	if (@available(macOS 13.0, *)) {
+		NSError *error = nil;
+		BOOL ok = start ? [[SMAppService mainAppService] registerAndReturnError:&error]
+		                : [[SMAppService mainAppService] unregisterAndReturnError:&error];
+		if(!ok) NSLog(@"Couldn't %@ the login item: %@", start ? @"add" : @"remove", error);
+		return;
+	}
 	
 	LSSharedFileListRef loginItems = LSSharedFileListCreate(NULL, kLSSharedFileListSessionLoginItems, NULL);
 	

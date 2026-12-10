@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5A1E00010000000000000007 /* ServiceManagement.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5A1E00010000000000000006 /* ServiceManagement.framework */; };
 		5A1E00010000000000000003 /* PowerConditions.m in Sources */ = {isa = PBXBuildFile; fileRef = 5A1E00010000000000000002 /* PowerConditions.m */; };
 		5A1E00010000000000000005 /* lid-setup.sh in Resources */ = {isa = PBXBuildFile; fileRef = 5A1E00010000000000000004 /* lid-setup.sh */; };
 		8D11072A0486CEB800E47090 /* MainMenu.nib in Resources */ = {isa = PBXBuildFile; fileRef = 29B97318FDCFA39411CA2CEA /* MainMenu.nib */; };
@@ -37,6 +38,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		5A1E00010000000000000006 /* ServiceManagement.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ServiceManagement.framework; path = System/Library/Frameworks/ServiceManagement.framework; sourceTree = SDKROOT; };
 		5A1E00010000000000000001 /* PowerConditions.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = PowerConditions.h; sourceTree = "<group>"; };
 		5A1E00010000000000000002 /* PowerConditions.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = PowerConditions.m; sourceTree = "<group>"; };
 		5A1E00010000000000000004 /* lid-setup.sh */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.script.sh; path = "lid-setup.sh"; sourceTree = "<group>"; };
@@ -89,6 +91,7 @@
 				F79DB70821ACBF7F00CA9977 /* ApplicationServices.framework in Frameworks */,
 				8D11072F0486CEB800E47090 /* Cocoa.framework in Frameworks */,
 				F775AD8C2E8089A600402FAA /* IOKit.framework in Frameworks */,
+				5A1E00010000000000000007 /* ServiceManagement.framework in Frameworks */,
 				E2C559DB1050B7ED0087103D /* CoreServices.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -190,6 +193,7 @@
 			isa = PBXGroup;
 			children = (
 				F775AD8B2E8089A600402FAA /* IOKit.framework */,
+				5A1E00010000000000000006 /* ServiceManagement.framework */,
 				F730620223E7E1A700983C47 /* AppKit.framework */,
 				F70E67A323E7B8950060D10E /* WebKit.framework */,
 				F79DB70721ACBF7F00CA9977 /* ApplicationServices.framework */,
