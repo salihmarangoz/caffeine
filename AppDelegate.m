@@ -87,6 +87,10 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
     [self buildMenu];
     [self tidyPreferencesWindow];
 
+    // The permission window's GIF would otherwise play from launch on, with the window closed.
+    [self setAnimates:NO in:[accessibilityPermissionWindow contentView]];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(accessibilityWindowWillClose:) name:NSWindowWillCloseNotification object:accessibilityPermissionWindow];
+
     // Start with lid sleep on; it's turned off again only while Caffeine keeps the Mac awake.
     if([self lidSetupInstalled]) {
         [self setLidSleepDisabled:NO];
@@ -757,7 +761,19 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
     return YES;
 }
 
+- (void)setAnimates:(BOOL)animates in:(NSView *)view {
+    if([view isKindOfClass:[NSImageView class]])
+        [(NSImageView *)view setAnimates:animates];
+    for(NSView *subview in [view subviews])
+        [self setAnimates:animates in:subview];
+}
+
+- (void)accessibilityWindowWillClose:(NSNotification *)notification {
+    [self setAnimates:NO in:[accessibilityPermissionWindow contentView]];
+}
+
 -(IBAction)showAccessibilityPrompt:(id)sender {
+    [self setAnimates:YES in:[accessibilityPermissionWindow contentView]];
     [NSApp activateIgnoringOtherApps:YES];
     [accessibilityPermissionWindow center];
     [accessibilityPermissionWindow setIsVisible:YES];
