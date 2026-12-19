@@ -62,7 +62,6 @@ typedef NS_ENUM(NSInteger, CaffeineMode) {
 	IBOutlet NSMenuItem *infoMenuItem;
 	IBOutlet NSMenuItem *infoSeparatorItem;
 
-    IBOutlet NSWindow *accessibilityPermissionWindow;
     IBOutlet NSWindow *helpCenterWindow;
     IBOutlet NSWindow *feedbackWindow;
     IBOutlet NSWindow *donateWindow;
@@ -89,13 +88,10 @@ typedef NS_ENUM(NSInteger, CaffeineMode) {
 - (void)userSessionDidResignActive:(NSNotification *)note;
 - (void)userSessionDidBecomeActive:(NSNotification *)note;
 
--(IBAction)showAccessibilityPrompt:(id)sender;
--(IBAction)launchSupportAccessibility:(id)sender;
 -(IBAction)launchHelpCenter:(id)sender;
 -(IBAction)launchSupport:(id)sender;
 -(IBAction)launchFeedback:(id)sender;
 -(IBAction)launchDonate:(id)sender;
--(IBAction)launchSystemPreferences:(id)sender;
 -(IBAction)showProblemReportInfoPopoverButton:(id)sender;
 
 @end

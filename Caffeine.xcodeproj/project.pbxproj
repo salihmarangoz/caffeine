@@ -30,7 +30,6 @@
 		F79DB71221ADE39D00CA9977 /* highlightactive.png in Resources */ = {isa = PBXBuildFile; fileRef = F79DB70A21ADE39C00CA9977 /* highlightactive.png */; };
 		F79DB71321ADE39D00CA9977 /* inactive.png in Resources */ = {isa = PBXBuildFile; fileRef = F79DB70B21ADE39C00CA9977 /* inactive.png */; };
 		F79DB71821ADE39D00CA9977 /* highlighted.png in Resources */ = {isa = PBXBuildFile; fileRef = F79DB71021ADE39D00CA9977 /* highlighted.png */; };
-		F7F3B8F3246A3251001088D8 /* AccessibilityPermission.gif in Resources */ = {isa = PBXBuildFile; fileRef = F7F3B8F2246A3251001088D8 /* AccessibilityPermission.gif */; };
 		F7F3B8FB246A6788001088D8 /* highlighted@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = F7F3B8F7246A6788001088D8 /* highlighted@2x.png */; };
 		F7F3B8FC246A6788001088D8 /* inactive@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = F7F3B8F8246A6788001088D8 /* inactive@2x.png */; };
 		F7F3B8FD246A6788001088D8 /* active@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = F7F3B8F9246A6788001088D8 /* active@2x.png */; };
@@ -75,7 +74,6 @@
 		F79DB70A21ADE39C00CA9977 /* highlightactive.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = highlightactive.png; sourceTree = "<group>"; };
 		F79DB70B21ADE39C00CA9977 /* inactive.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = inactive.png; sourceTree = "<group>"; };
 		F79DB71021ADE39D00CA9977 /* highlighted.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = highlighted.png; sourceTree = "<group>"; };
-		F7F3B8F2246A3251001088D8 /* AccessibilityPermission.gif */ = {isa = PBXFileReference; lastKnownFileType = image.gif; path = AccessibilityPermission.gif; sourceTree = "<group>"; };
 		F7F3B8F7246A6788001088D8 /* highlighted@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "highlighted@2x.png"; sourceTree = "<group>"; };
 		F7F3B8F8246A6788001088D8 /* inactive@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "inactive@2x.png"; sourceTree = "<group>"; };
 		F7F3B8F9246A6788001088D8 /* active@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "active@2x.png"; sourceTree = "<group>"; };
@@ -166,7 +164,6 @@
 		29B97317FDCFA39411CA2CEA /* Resources */ = {
 			isa = PBXGroup;
 			children = (
-				F7F3B8F2246A3251001088D8 /* AccessibilityPermission.gif */,
 				F79DB71021ADE39D00CA9977 /* highlighted.png */,
 				F79DB70921ADE39C00CA9977 /* active.png */,
 				F79DB70A21ADE39C00CA9977 /* highlightactive.png */,
@@ -275,7 +272,6 @@
 				F79DB71221ADE39D00CA9977 /* highlightactive.png in Resources */,
 				E2DE1C470A1E8BF300997829 /* Credits.rtf in Resources */,
 				F7F3B8FD246A6788001088D8 /* active@2x.png in Resources */,
-				F7F3B8F3246A3251001088D8 /* AccessibilityPermission.gif in Resources */,
 				E2DE1C520A1E96B000997829 /* Caffeine.icns in Resources */,
 				F79DB71821ADE39D00CA9977 /* highlighted.png in Resources */,
 				E2DE1CB40A1F38A500997829 /* Localizable.strings in Resources */,

@@ -87,10 +87,6 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
     [self buildMenu];
     [self tidyPreferencesWindow];
 
-    // The permission window's GIF would otherwise play from launch on, with the window closed.
-    [self setAnimates:NO in:[accessibilityPermissionWindow contentView]];
-    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(accessibilityWindowWillClose:) name:NSWindowWillCloseNotification object:accessibilityPermissionWindow];
-
     // Start with lid sleep on; it's turned off again only while Caffeine keeps the Mac awake.
     if([self lidSetupInstalled]) {
         [self setLidSleepDisabled:NO];
@@ -742,49 +738,6 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
         [self setLidSleepDisabled:NO];
 }
 
-# pragma mark - Accessibility Permissions
-
--(BOOL)checkForAccessibilityPermission {
-    // Prompt for accessibility permissions on macOS Mojave and later.
-    if (@available(macOS 10.14, *)) {
-        NSDictionary *options = @{(id)kAXTrustedCheckOptionPrompt: @NO};
-        BOOL accessibilityEnabled = AXIsProcessTrustedWithOptions((CFDictionaryRef)options);
-        if(!accessibilityEnabled) {
-            [self showAccessibilityPrompt:nil];
-            return NO;
-        }else{
-            if([accessibilityPermissionWindow isVisible]) {
-                [accessibilityPermissionWindow close];
-            }
-        }
-    }
-    return YES;
-}
-
-- (void)setAnimates:(BOOL)animates in:(NSView *)view {
-    if([view isKindOfClass:[NSImageView class]])
-        [(NSImageView *)view setAnimates:animates];
-    for(NSView *subview in [view subviews])
-        [self setAnimates:animates in:subview];
-}
-
-- (void)accessibilityWindowWillClose:(NSNotification *)notification {
-    [self setAnimates:NO in:[accessibilityPermissionWindow contentView]];
-}
-
--(IBAction)showAccessibilityPrompt:(id)sender {
-    [self setAnimates:YES in:[accessibilityPermissionWindow contentView]];
-    [NSApp activateIgnoringOtherApps:YES];
-    [accessibilityPermissionWindow center];
-    [accessibilityPermissionWindow setIsVisible:YES];
-    [accessibilityPermissionWindow makeKeyAndOrderFront:sender];
-}
-
--(IBAction)launchSystemPreferences:(id)sender {
-    NSString *urlString = @"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
-    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:urlString]];
-}
-
 # pragma mark - Launch & About Windows
 
 - (IBAction)showAbout:(id)sender {
@@ -809,10 +762,6 @@ static NSString *const ForkIssuesURL = @"https://github.com/salihmarangoz/caffei
 }
 
 -(IBAction)launchSupport:(id)sender {
-    [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:ForkIssuesURL]];
-}
-
--(IBAction)launchSupportAccessibility:(id)sender {
     [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:ForkIssuesURL]];
 }
 

@@ -115,7 +115,6 @@
         </menu>
         <customObject id="209" userLabel="AppDelegate" customClass="AppDelegate">
             <connections>
-                <outlet property="accessibilityPermissionWindow" destination="zTg-e4-6Q5" id="ALv-jU-i44"/>
                 <outlet property="donateWindow" destination="jBd-pw-Pfa" id="VWg-HA-1D3"/>
                 <outlet property="feedbackWindow" destination="NHG-G7-fCZ" id="RDe-ND-oUt"/>
                 <outlet property="firstTimeWindow" destination="220" id="228"/>
@@ -413,78 +412,6 @@ DQ
             </view>
             <point key="canvasLocation" x="698" y="715"/>
         </window>
-        <window title="System Permission Needed" allowsToolTipsWhenApplicationIsInactive="NO" autorecalculatesKeyViewLoop="NO" restorable="NO" releasedWhenClosed="NO" visibleAtLaunch="NO" animationBehavior="default" id="zTg-e4-6Q5" userLabel="Accessibility Prompt">
-            <windowStyleMask key="styleMask" titled="YES" closable="YES"/>
-            <windowPositionMask key="initialPositionMask" leftStrut="YES" rightStrut="YES" topStrut="YES" bottomStrut="YES"/>
-            <rect key="contentRect" x="441" y="384" width="533" height="554"/>
-            <rect key="screenRect" x="0.0" y="0.0" width="2056" height="1285"/>
-            <value key="minSize" type="size" width="213" height="107"/>
-            <view key="contentView" id="wsg-xj-UbS">
-                <rect key="frame" x="0.0" y="0.0" width="533" height="554"/>
-                <autoresizingMask key="autoresizingMask"/>
-                <subviews>
-                    <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="Vha-15-D9X">
-                        <rect key="frame" x="18" y="500" width="497" height="34"/>
-                        <autoresizingMask key="autoresizingMask" widthSizable="YES" flexibleMinY="YES"/>
-                        <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="Caffeine needs you to give it permission to modify system settings so that it can work correctly." id="M9Q-mZ-Gft">
-                            <font key="font" metaFont="systemBold"/>
-                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                            <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                        </textFieldCell>
-                    </textField>
-                    <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="e5O-GU-NNM">
-                        <rect key="frame" x="18" y="436" width="497" height="56"/>
-                        <autoresizingMask key="autoresizingMask" widthSizable="YES" flexibleMinY="YES"/>
-                        <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" id="IfM-7F-E5E">
-                            <font key="font" metaFont="system"/>
-                            <string key="title">macOS requires any application which needs to be able to control the behavior of your computer to be given explicit permission for security and privacy reasons.</string>
-                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                            <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                        </textFieldCell>
-                    </textField>
-                    <imageView horizontalHuggingPriority="251" verticalHuggingPriority="251" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="REW-qg-TcP">
-                        <rect key="frame" x="75" y="125" width="382" height="306"/>
-                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                        <imageCell key="cell" refusesFirstResponder="YES" alignment="left" animates="YES" imageFrameStyle="groove" image="AccessibilityPermission" id="sad-xI-xXw"/>
-                    </imageView>
-                    <textField focusRingType="none" verticalHuggingPriority="750" horizontalCompressionResistancePriority="250" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="Ymr-3B-5oq">
-                        <rect key="frame" x="18" y="62" width="497" height="34"/>
-                        <autoresizingMask key="autoresizingMask" widthSizable="YES" flexibleMinY="YES"/>
-                        <textFieldCell key="cell" sendsActionOnEndEditing="YES" alignment="left" title="Please visit System Preferences and enable the Accessibility permission for Caffeine as shown above." id="CpV-FW-d6d">
-                            <font key="font" metaFont="system"/>
-                            <color key="textColor" name="controlTextColor" catalog="System" colorSpace="catalog"/>
-                            <color key="backgroundColor" name="controlColor" catalog="System" colorSpace="catalog"/>
-                        </textFieldCell>
-                    </textField>
-                    <button imageHugsTitle="YES" verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="bVU-fT-edz">
-                        <rect key="frame" x="162" y="13" width="209" height="32"/>
-                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                        <buttonCell key="cell" type="push" title="Open System Preferences..." bezelStyle="rounded" alignment="center" borderStyle="border" imageScaling="proportionallyDown" inset="2" id="wgY-9I-X0e">
-                            <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
-                            <font key="font" metaFont="system"/>
-                            <string key="keyEquivalent" base64-UTF8="YES">
-DQ
-</string>
-                        </buttonCell>
-                        <connections>
-                            <action selector="launchSystemPreferences:" target="209" id="YgA-o6-tDd"/>
-                        </connections>
-                    </button>
-                    <button horizontalHuggingPriority="750" verticalHuggingPriority="750" fixedFrame="YES" translatesAutoresizingMaskIntoConstraints="NO" id="ZTN-lv-z7J">
-                        <rect key="frame" x="490" y="17" width="25" height="25"/>
-                        <autoresizingMask key="autoresizingMask" flexibleMaxX="YES" flexibleMinY="YES"/>
-                        <buttonCell key="cell" type="help" bezelStyle="helpButton" alignment="center" borderStyle="border" imageScaling="proportionallyDown" inset="2" id="4EQ-xW-vay">
-                            <behavior key="behavior" pushIn="YES" lightByBackground="YES" lightByGray="YES"/>
-                            <font key="font" metaFont="system"/>
-                        </buttonCell>
-                        <connections>
-                            <action selector="launchSupportAccessibility:" target="209" id="ngb-hG-tit"/>
-                        </connections>
-                    </button>
-                </subviews>
-            </view>
-            <point key="canvasLocation" x="-529.5" y="422"/>
-        </window>
         <viewController id="P8h-ow-mJo" userLabel="Popover View Controller">
             <connections>
                 <outlet property="view" destination="ndJ-lE-Rj8" id="6xn-oY-Ez2"/>
@@ -547,7 +474,6 @@ DQ
         </customView>
     </objects>
     <resources>
-        <image name="AccessibilityPermission" width="376" height="300"/>
         <image name="NSApplicationIcon" width="32" height="32"/>
     </resources>
 </document>
