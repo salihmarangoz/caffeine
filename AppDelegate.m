@@ -820,13 +820,21 @@ static NSString *const ForkIssuesURL = @"https://github.com/salihmarangoz/caffei
     [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:ForkIssuesURL]];
 }
 
+// One web view per window: a new one at every visit piled up, each with a process of its own.
+- (WKWebView *)webViewInWindow:(NSWindow *)window {
+    NSView *content = [window contentView];
+    for(NSView *view in [content subviews])
+        if([view isKindOfClass:[WKWebView class]]) return (WKWebView *)view;
+    WKWebView *webView = [[[WKWebView alloc] initWithFrame:[content bounds]] autorelease];
+    [content addSubview:webView];
+    return webView;
+}
+
 -(IBAction)launchDonate:(id)sender {
     NSURL *nsurl=[NSURL URLWithString:[NSString stringWithFormat:@"%@%@", webBaseURL, @"/donate"]];
     if (NSClassFromString(@"WKWebView")) {
         NSURLRequest *nsrequest=[NSURLRequest requestWithURL:nsurl];
-        WKWebView *donateWebView = [[WKWebView alloc] initWithFrame:[[donateWindow contentView] frame]];
-        [donateWebView loadRequest:nsrequest];
-        [[donateWindow contentView] addSubview:donateWebView];
+        [[self webViewInWindow:donateWindow] loadRequest:nsrequest];
         [donateWindow center];
         [donateWindow setIsVisible:YES];
         [donateWindow makeKeyAndOrderFront:nil];
