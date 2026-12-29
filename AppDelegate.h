@@ -9,6 +9,7 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 #import <IOKit/pwr_mgt/IOPMLib.h>
+#import <CoreAudio/CoreAudio.h>
 #import "LCMenuIconView.h"
 #import "ISToggleSwitch.h"
 #import "PowerConditions.h"
@@ -46,6 +47,7 @@ typedef NS_ENUM(NSInteger, CaffeineMode) {
 	int batteryLevel;
 	BOOL lidSleepDisabled;         // what we last set with pmset disablesleep
 	BOOL quietForLid;              // the lid is closed and "Mute speakers when lid is closed" is on
+	AudioObjectID watchedSpeakers; // whose mute changes call applyLidMute
 	CFRunLoopSourceRef powerSourceNotification;
 
 	NSMenuItem *activeItem, *conditionalItem, *disabledItem;

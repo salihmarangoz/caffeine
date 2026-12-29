@@ -14,7 +14,6 @@
 #import <IOKit/IOMessage.h>
 #import <IOKit/pwr_mgt/IOPM.h>
 #import <ServiceManagement/ServiceManagement.h>
-#import <CoreAudio/CoreAudio.h>
 
 static NSString *const ModeKey = @"Mode";
 static NSString *const NoPowerKey = @"NoPowerMinutes";
@@ -331,6 +330,7 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 		quietForLid = NO;
 		return;
 	}
+	[self watchSpeakers];
 	int muted = [self speakersMuted];
 	if(muted < 0) return;
 	if(mutedByLid && !muted) {
@@ -719,6 +719,16 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 }
 
 static const AudioObjectPropertyAddress muteAddress = {kAudioDevicePropertyMute, kAudioObjectPropertyScopeOutput, kAudioObjectPropertyElementMain};
+
+// Hear at once when someone unmutes the speakers behind the closed lid: unmuted and muted again
+// between two 10 s refreshes, the mute would still look like Caffeine's own.
+- (void)watchSpeakers {
+    AudioObjectID speakers = [self builtInSpeakers];
+    if(speakers == kAudioObjectUnknown || speakers == watchedSpeakers) return;
+    if(AudioObjectAddPropertyListenerBlock(speakers, &muteAddress, dispatch_get_main_queue(),
+        ^(UInt32 count, const AudioObjectPropertyAddress *addresses) { [self applyLidMute]; }) == noErr)
+        watchedSpeakers = speakers;
+}
 
 // 1 muted, 0 not muted, -1 unknown (no such speakers, or CoreAudio couldn't tell).
 - (int)speakersMuted {
