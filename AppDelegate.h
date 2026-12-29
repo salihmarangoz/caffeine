@@ -45,10 +45,11 @@ typedef NS_ENUM(NSInteger, CaffeineMode) {
 	BOOL onBattery;
 	int batteryLevel;
 	BOOL lidSleepDisabled;         // what we last set with pmset disablesleep
+	BOOL quietForLid;              // the lid is closed and "Mute speakers when lid is closed" is on
 	CFRunLoopSourceRef powerSourceNotification;
 
 	NSMenuItem *activeItem, *conditionalItem, *disabledItem;
-	NSMenuItem *noPowerItem, *dropItem, *belowItem, *lidItem;
+	NSMenuItem *noPowerItem, *dropItem, *belowItem, *lidItem, *muteItem;
 	NSMenuItem *displayAwakeItem, *displayLidItem, *displaySleepItem;
 	IONotificationPortRef rootDomainPort;
 	io_object_t clamshellNotifier;

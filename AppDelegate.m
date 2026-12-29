@@ -14,12 +14,16 @@
 #import <IOKit/IOMessage.h>
 #import <IOKit/pwr_mgt/IOPM.h>
 #import <ServiceManagement/ServiceManagement.h>
+#import <CoreAudio/CoreAudio.h>
 
 static NSString *const ModeKey = @"Mode";
 static NSString *const NoPowerKey = @"NoPowerMinutes";
 static NSString *const DropKey = @"BatteryDropPercent";
 static NSString *const BelowKey = @"BatteryBelowPercent";
 static NSString *const LidKey = @"PreventLidSleep";
+static NSString *const MuteKey = @"MuteWhenLidClosed";
+// Set while the speakers are muted because of the lid, so a restart of Caffeine still unmutes them.
+static NSString *const MutedByLidKey = @"MutedByLid";
 static NSString *const RememberKey = @"RememberMode";
 // What Caffeine does with the screen while it keeps the Mac awake.
 static NSString *const DisplayKey = @"DisplaySleep";
@@ -79,6 +83,7 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
     [defaultValues setObject:@50 forKey:DropKey];
     [defaultValues setObject:@30 forKey:BelowKey];
     [defaultValues setObject:@NO forKey:LidKey];
+    [defaultValues setObject:@NO forKey:MuteKey];
     [defaultValues setObject:@YES forKey:RememberKey];
     [defaultValues setObject:@(DisplaySleepWhenLidClosed) forKey:DisplayKey];
 	[defaults registerDefaults:defaultValues];
@@ -196,6 +201,7 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 	[self setHolding:hold];
 	[menuView setConditional:(mode == CaffeineModeConditional)];
 	[self applyLidSetting];
+	[self applyLidMute];
 }
 
 - (void)setHolding:(BOOL)hold {
@@ -302,6 +308,28 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 	[self evaluate];
 }
 
+// "Mute speakers when lid is closed" works in every mode: a Mac can also stay awake behind a closed
+// lid without Caffeine (an external display). It mutes once, when the lid closes, so whoever unmutes
+// the Mac after that is left alone; and it unmutes only what it muted itself. The volume isn't touched.
+- (void)applyLidMute {
+	NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+	BOOL quiet = [defaults boolForKey:MuteKey] && [self lidClosed];
+	if(quiet && !quietForLid) {
+		if(![self speakersMuted] && [self setSpeakersMuted:YES])
+			[defaults setBool:YES forKey:MutedByLidKey];
+	} else if(!quiet && [defaults boolForKey:MutedByLidKey]) {
+		if([self setSpeakersMuted:NO])
+			[defaults removeObjectForKey:MutedByLidKey];
+	}
+	quietForLid = quiet;
+}
+
+- (void)toggleMute:(id)sender {
+	NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+	[defaults setBool:![defaults boolForKey:MuteKey] forKey:MuteKey];
+	[self evaluate];
+}
+
 - (void)showLidSetupAlert {
 	NSString *script = [[NSBundle mainBundle] pathForResource:@"lid-setup" ofType:@"sh"];
 	NSString *command = [NSString stringWithFormat:@"sudo \"%@\" install", script];
@@ -379,6 +407,7 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 	[menu addItem:[NSMenuItem separatorItem]];
 
 	lidItem = [self addItem:@"Prevent sleep when lid is closed" action:@selector(toggleLid:) tag:0 to:menu];
+	muteItem = [self addItem:@"Mute speakers when lid is closed" action:@selector(toggleMute:) tag:0 to:menu];
 	[menu addItem:[NSMenuItem separatorItem]];
 	displayAwakeItem = [self addItem:@"Keep display awake all the time" action:@selector(chooseDisplay:) tag:DisplayKeepAwake to:menu];
 	displayLidItem = [self addItem:@"Keep display awake when lid is open" action:@selector(chooseDisplay:) tag:DisplaySleepWhenLidClosed to:menu];
@@ -476,6 +505,7 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 	[self setConditionTitle:dropItem value:[defaults integerForKey:DropKey] percent:YES];
 	[self setConditionTitle:belowItem value:[defaults integerForKey:BelowKey] percent:YES];
 	[lidItem setState:[defaults boolForKey:LidKey] ? NSControlStateValueOn : NSControlStateValueOff];
+	[muteItem setState:[defaults boolForKey:MuteKey] ? NSControlStateValueOn : NSControlStateValueOff];
 	NSInteger display = [defaults integerForKey:DisplayKey];
 	for(NSMenuItem *item in @[displayAwakeItem, displayLidItem, displaySleepItem])
 		[item setState:[item tag] == display ? NSControlStateValueOn : NSControlStateValueOff];
@@ -597,6 +627,7 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 }
 
 - (void)lidChanged {
+    [self applyLidMute];
     if(!isActive) return;
     [self sendActivityAssertions];
     if([self shouldSleepDisplayForClosedLid])
@@ -634,6 +665,49 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 
 - (NSInteger)displaySleepRequests {
     return displaySleepRequests;
+}
+
+# pragma mark - Speakers
+
+// The Mac's own speakers, or kAudioObjectUnknown. Headphones, Bluetooth and displays are devices of
+// their own, so sound there goes on; and if one of them disconnects, the speakers are already muted.
+- (AudioObjectID)builtInSpeakers {
+    AudioObjectPropertyAddress address = {kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+    UInt32 size = 0;
+    if(AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &address, 0, NULL, &size) != noErr || size == 0) return kAudioObjectUnknown;
+    NSMutableData *data = [NSMutableData dataWithLength:size];
+    AudioObjectID *devices = [data mutableBytes];
+    if(AudioObjectGetPropertyData(kAudioObjectSystemObject, &address, 0, NULL, &size, devices) != noErr) return kAudioObjectUnknown;
+    for(UInt32 i = 0; i < size / sizeof(AudioObjectID); i++) {
+        AudioObjectPropertyAddress transportAddress = {kAudioDevicePropertyTransportType, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+        UInt32 transport = 0, length = sizeof(transport);
+        if(AudioObjectGetPropertyData(devices[i], &transportAddress, 0, NULL, &length, &transport) != noErr
+           || transport != kAudioDeviceTransportTypeBuiltIn) continue;
+        AudioObjectPropertyAddress sourceAddress = {kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput, kAudioObjectPropertyElementMain};
+        UInt32 source = 0;
+        length = sizeof(source);
+        if(AudioObjectGetPropertyData(devices[i], &sourceAddress, 0, NULL, &length, &source) == noErr
+           && source == 'ispk') return devices[i];   // internal speaker
+    }
+    return kAudioObjectUnknown;
+}
+
+static const AudioObjectPropertyAddress muteAddress = {kAudioDevicePropertyMute, kAudioObjectPropertyScopeOutput, kAudioObjectPropertyElementMain};
+
+- (BOOL)speakersMuted {
+    UInt32 muted = 0, size = sizeof(muted);
+    AudioObjectID speakers = [self builtInSpeakers];
+    return speakers != kAudioObjectUnknown
+        && AudioObjectGetPropertyData(speakers, &muteAddress, 0, NULL, &size, &muted) == noErr && muted;
+}
+
+- (BOOL)setSpeakersMuted:(BOOL)muted {
+    UInt32 value = muted ? 1 : 0;
+    AudioObjectID speakers = [self builtInSpeakers];
+    if(speakers != kAudioObjectUnknown
+       && AudioObjectSetPropertyData(speakers, &muteAddress, 0, NULL, sizeof(value), &value) == noErr) return YES;
+    NSLog(@"Couldn't %@ the speakers", muted ? @"mute" : @"unmute");
+    return NO;
 }
 
 - (void)timer:(NSTimer*)timer {
@@ -736,6 +810,8 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
     [self setHolding:NO];
     if(lidSleepDisabled)
         [self setLidSleepDisabled:NO];
+    if([[NSUserDefaults standardUserDefaults] boolForKey:MutedByLidKey] && [self setSpeakersMuted:NO])
+        [[NSUserDefaults standardUserDefaults] removeObjectForKey:MutedByLidKey];
 }
 
 # pragma mark - Launch & About Windows

@@ -61,6 +61,9 @@ has a submenu with its values and Off; any one that hits is enough.
   sleep when it closes.
 - **Allow display sleep**: only the system is kept awake; the screen dims and sleeps as System Settings say.
 
+**Mute speakers when lid is closed** (off by default) silences the Mac's own speakers while the lid is closed, in every
+mode, and gives the sound back at the same volume when it opens. Headphones and external displays keep playing.
+
 **Preferences**: **Start Caffeine on startup**, and **Remember the last Caffeine choice at login** (on by default;
 off, Caffeine starts Disabled). A default duration for Active can be set there too.
 

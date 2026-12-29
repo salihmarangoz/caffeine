@@ -19,15 +19,20 @@ run_tests() {
 	"$out/test_conditions"
 	# The real AppDelegate: a timed activation ends in Disabled. It holds a sleep assertion for a few seconds.
 	clang -fno-objc-arc -w -framework Cocoa -framework IOKit -framework WebKit -framework ServiceManagement \
-		-framework ApplicationServices AppDelegate.m PowerConditions.m LCMenuIconView.m ISToggleSwitch.m \
+		-framework ApplicationServices -framework CoreAudio AppDelegate.m PowerConditions.m LCMenuIconView.m ISToggleSwitch.m \
 		tests/test_timed.m -o "$out/test_timed"
 	"$out/test_timed"
 	defaults delete test_timed 2>/dev/null || true
 	clang -fno-objc-arc -w -framework Cocoa -framework IOKit -framework WebKit -framework ServiceManagement \
-		-framework ApplicationServices AppDelegate.m PowerConditions.m LCMenuIconView.m ISToggleSwitch.m \
+		-framework ApplicationServices -framework CoreAudio AppDelegate.m PowerConditions.m LCMenuIconView.m ISToggleSwitch.m \
 		tests/test_display.m -o "$out/test_display"
 	"$out/test_display"
 	defaults delete test_display 2>/dev/null || true
+	clang -fno-objc-arc -w -framework Cocoa -framework IOKit -framework WebKit -framework ServiceManagement \
+		-framework ApplicationServices -framework CoreAudio AppDelegate.m PowerConditions.m LCMenuIconView.m ISToggleSwitch.m \
+		tests/test_mute.m -o "$out/test_mute"
+	"$out/test_mute"
+	defaults delete test_mute 2>/dev/null || true
 	rm -rf "$out"
 }
 
