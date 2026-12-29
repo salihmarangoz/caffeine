@@ -2,7 +2,7 @@
 # Builds Caffeine.app into build/, runs the tests, or installs the build.
 #
 #   ./build.sh            # build/Caffeine.app (Apple silicon only)
-#   ./build.sh test       # the condition logic tests
+#   ./build.sh test       # the tests
 #   ./build.sh install    # build, then replace /Applications/Caffeine.app and start it
 #
 # The app is signed ad hoc unless CAFFEINE_SIGN_IDENTITY names a signing identity.
@@ -12,28 +12,40 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# One test, built and run. All but the conditions use the real AppDelegate; some hold a sleep assertion
+# for a few seconds.
+run_test() {
+	local out=$1 name=$2
+	if [[ $name == test_conditions ]]; then
+		clang -fno-objc-arc -Wall -Werror -framework Foundation PowerConditions.m tests/$name.m -o "$out/$name"
+	else
+		clang -fno-objc-arc -w -framework Cocoa -framework IOKit -framework WebKit -framework ServiceManagement \
+			-framework ApplicationServices -framework CoreAudio AppDelegate.m PowerConditions.m LCMenuIconView.m \
+			ISToggleSwitch.m tests/$name.m -o "$out/$name"
+	fi && "$out/$name"
+}
+
+# The tests share nothing (each has its own defaults), so they run at the same time.
 run_tests() {
-	local out
+	local out name failed=0
+	local names=(test_conditions test_timed test_display test_mute test_lowpower) pids=()
 	out=$(mktemp -d)
-	clang -fno-objc-arc -Wall -Werror -framework Foundation PowerConditions.m tests/test_conditions.m -o "$out/test_conditions"
-	"$out/test_conditions"
-	# The real AppDelegate: a timed activation ends in Disabled. It holds a sleep assertion for a few seconds.
-	clang -fno-objc-arc -w -framework Cocoa -framework IOKit -framework WebKit -framework ServiceManagement \
-		-framework ApplicationServices -framework CoreAudio AppDelegate.m PowerConditions.m LCMenuIconView.m ISToggleSwitch.m \
-		tests/test_timed.m -o "$out/test_timed"
-	"$out/test_timed"
-	defaults delete test_timed 2>/dev/null || true
-	clang -fno-objc-arc -w -framework Cocoa -framework IOKit -framework WebKit -framework ServiceManagement \
-		-framework ApplicationServices -framework CoreAudio AppDelegate.m PowerConditions.m LCMenuIconView.m ISToggleSwitch.m \
-		tests/test_display.m -o "$out/test_display"
-	"$out/test_display"
-	defaults delete test_display 2>/dev/null || true
-	clang -fno-objc-arc -w -framework Cocoa -framework IOKit -framework WebKit -framework ServiceManagement \
-		-framework ApplicationServices -framework CoreAudio AppDelegate.m PowerConditions.m LCMenuIconView.m ISToggleSwitch.m \
-		tests/test_mute.m -o "$out/test_mute"
-	"$out/test_mute"
-	defaults delete test_mute 2>/dev/null || true
+	for name in "${names[@]}"; do
+		run_test "$out" "$name" >"$out/$name.log" 2>&1 &
+		pids+=($!)
+	done
+	local i
+	for i in "${!names[@]}"; do
+		if wait "${pids[$i]}"; then
+			cat "$out/${names[$i]}.log"
+		else
+			failed=1
+			{ cat "$out/${names[$i]}.log"; echo "${names[$i]} FAILED"; } >&2
+		fi
+		defaults delete "${names[$i]}" 2>/dev/null || true
+	done
 	rm -rf "$out"
+	return $failed
 }
 
 build() {

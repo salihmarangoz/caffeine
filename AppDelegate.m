@@ -23,6 +23,9 @@ static NSString *const LidKey = @"PreventLidSleep";
 static NSString *const MuteKey = @"MuteWhenLidClosed";
 // Set while the speakers are muted because of the lid, so a restart of Caffeine still unmutes them.
 static NSString *const MutedByLidKey = @"MutedByLid";
+static NSString *const LowPowerKey = @"LowPowerWhenLidClosed";
+// The power sources ("b" battery, "c" charger) whose Low Power Mode is on because of the lid, e.g. "bc".
+static NSString *const LowPowerByLidKey = @"LowPowerByLid";
 static NSString *const RememberKey = @"RememberMode";
 // What Caffeine does with the screen while it keeps the Mac awake.
 static NSString *const DisplayKey = @"DisplaySleep";
@@ -84,6 +87,7 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
     [defaultValues setObject:@30 forKey:BelowKey];
     [defaultValues setObject:@NO forKey:LidKey];
     [defaultValues setObject:@NO forKey:MuteKey];
+    [defaultValues setObject:@NO forKey:LowPowerKey];
     [defaultValues setObject:@YES forKey:RememberKey];
     [defaultValues setObject:@(DisplaySleepWhenLidClosed) forKey:DisplayKey];
 	[defaults registerDefaults:defaultValues];
@@ -98,6 +102,8 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
     } else if([defaults boolForKey:LidKey]) {
         [defaults setBool:NO forKey:LidKey];  // the setup was removed
     }
+    if([defaults boolForKey:LowPowerKey] && ![self lowPowerSetupInstalled])
+        [defaults setBool:NO forKey:LowPowerKey];
 
     powerSourceNotification = IOPSNotificationCreateRunLoopSource(powerSourceChanged, self);
     if(powerSourceNotification)
@@ -207,6 +213,7 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 	[menuView setConditional:(mode == CaffeineModeConditional)];
 	[self applyLidSetting];
 	[self applyLidMute];
+	[self applyLidPower];
 }
 
 // Tells other apps for how many seconds Caffeine is active; -1 is indefinitely.
@@ -271,7 +278,7 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 
 # pragma mark - Lid-Closed Mode
 
-// pmset disablesleep needs root; lid-setup.sh installs a sudoers rule for exactly these two commands.
+// pmset needs root to change anything; lid-setup.sh installs a sudoers rule for exactly the commands used here.
 - (BOOL)runSudo:(NSArray *)arguments {
 	NSTask *task = [[[NSTask alloc] init] autorelease];
 	[task setLaunchPath:@"/usr/bin/sudo"];
@@ -288,8 +295,15 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 	return [task terminationStatus] == 0;
 }
 
+// Both checks run the command with the value it already has. "sudo -l" isn't enough: for an
+// administrator it also says yes to commands that need a password.
 - (BOOL)lidSetupInstalled {
-	return [self runSudo:@[@"-l", @"/usr/bin/pmset", @"-a", @"disablesleep", @"1"]];
+	return [self runSudo:@[@"/usr/bin/pmset", @"-a", @"disablesleep", lidSleepDisabled ? @"1" : @"0"]];
+}
+
+- (BOOL)lowPowerSetupInstalled {
+	NSNumber *onBatteryPower = [[self lowPowerModes] objectForKey:@"b"];
+	return onBatteryPower && [self setLowPower:[onBatteryPower boolValue] source:@"b"];
 }
 
 - (BOOL)setLidSleepDisabled:(BOOL)disabled {
@@ -312,7 +326,7 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 	} else if([self lidSetupInstalled]) {
 		[defaults setBool:YES forKey:LidKey];
 	} else {
-		[self showLidSetupAlert];
+		[self showSetupAlert:@"Lid-closed mode needs a one-time setup"];
 		return;
 	}
 	[self evaluate];
@@ -350,13 +364,105 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 	}
 }
 
+// "Use Low Power Mode when lid is closed", in every mode too. macOS keeps the setting apart for battery
+// and charger: closing the lid turns on whichever is off, opening it turns exactly those off again.
+- (void)applyLidPower {
+	if(changingLowPower) return;   // waiting for pmset runs the run loop, which can call this again
+	NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+	BOOL want = [defaults boolForKey:LowPowerKey] && [self lidClosed];
+	NSString *ours = [defaults stringForKey:LowPowerByLidKey];
+	changingLowPower = YES;
+	if(want && !lowPowerForLid) {
+		if(ours) {
+			lowPowerForLid = YES;   // Caffeine was restarted behind the closed lid
+		} else {
+			NSDictionary *modes = [self lowPowerModes];
+			NSMutableString *turnOn = [NSMutableString string];
+			for(NSString *source in @[@"b", @"c"])
+				if([modes objectForKey:source] && ![[modes objectForKey:source] boolValue]) [turnOn appendString:source];
+			// Saved first: if Caffeine dies halfway, the next start still puts it back.
+			if([turnOn length]) [defaults setObject:turnOn forKey:LowPowerByLidKey];
+			NSMutableString *turnedOn = [NSMutableString string];
+			for(NSUInteger i = 0; i < [turnOn length]; i++) {
+				NSString *source = [turnOn substringWithRange:NSMakeRange(i, 1)];
+				if([self setLowPower:YES source:source]) [turnedOn appendString:source];
+			}
+			if([turnedOn length]) [defaults setObject:turnedOn forKey:LowPowerByLidKey];
+			else [defaults removeObjectForKey:LowPowerByLidKey];
+			lowPowerForLid = modes && [turnedOn length] == [turnOn length];   // if not, evaluate tries again in 10 s
+		}
+	} else if(!want) {
+		[self restoreLowPower];
+		lowPowerForLid = NO;
+	}
+	changingLowPower = NO;
+}
+
+- (void)restoreLowPower {
+	NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+	NSString *ours = [defaults stringForKey:LowPowerByLidKey];
+	if(!ours) return;
+	BOOL ok = YES;
+	for(NSUInteger i = 0; i < [ours length]; i++)
+		ok = [self setLowPower:NO source:[ours substringWithRange:NSMakeRange(i, 1)]] && ok;
+	if(ok) [defaults removeObjectForKey:LowPowerByLidKey];
+}
+
+- (void)toggleLowPower:(id)sender {
+	NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+	if([defaults boolForKey:LowPowerKey]) {
+		[defaults setBool:NO forKey:LowPowerKey];
+	} else if([self lowPowerSetupInstalled]) {
+		[defaults setBool:YES forKey:LowPowerKey];
+	} else {
+		[self showSetupAlert:@"Low Power Mode needs a one-time setup"];
+		return;
+	}
+	[self evaluate];
+}
+
+- (BOOL)setLowPower:(BOOL)on source:(NSString *)source {
+	BOOL ok = [self runSudo:@[@"/usr/bin/pmset", [@"-" stringByAppendingString:source], @"lowpowermode", on ? @"1" : @"0"]];
+	if(!ok) NSLog(@"Couldn't run pmset -%@ lowpowermode %d", source, on);
+	return ok;
+}
+
+// {"b": 0 or 1, "c": 0 or 1} from "pmset -g custom", or nil on a Mac without the setting.
+- (NSDictionary *)lowPowerModes {
+	NSTask *task = [[[NSTask alloc] init] autorelease];
+	NSPipe *pipe = [NSPipe pipe];
+	[task setLaunchPath:@"/usr/bin/pmset"];
+	[task setArguments:@[@"-g", @"custom"]];
+	[task setStandardOutput:pipe];
+	[task setStandardError:[NSFileHandle fileHandleWithNullDevice]];
+	@try { [task launch]; } @catch (NSException *e) { return nil; }
+	NSData *data = [[pipe fileHandleForReading] readDataToEndOfFile];
+	NSString *text = [[[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] autorelease];
+	return [AppDelegate lowPowerModesIn:text];
+}
+
++ (NSDictionary *)lowPowerModesIn:(NSString *)text {
+	NSMutableDictionary *modes = [NSMutableDictionary dictionary];
+	NSString *source = nil;
+	for(NSString *line in [text componentsSeparatedByString:@"\n"]) {
+		if([line hasSuffix:@"Power:"]) {
+			source = [line hasPrefix:@"Battery"] ? @"b" : [line hasPrefix:@"AC"] ? @"c" : nil;
+			continue;
+		}
+		NSString *setting = [line stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+		if(source && [setting hasPrefix:@"lowpowermode "])
+			[modes setObject:@([[setting substringFromIndex:13] intValue]) forKey:source];
+	}
+	return [modes count] ? modes : nil;
+}
+
 - (void)toggleMute:(id)sender {
 	NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
 	[defaults setBool:![defaults boolForKey:MuteKey] forKey:MuteKey];
 	[self evaluate];
 }
 
-- (void)showLidSetupAlert {
+- (void)showSetupAlert:(NSString *)title {
 	NSString *script = [[NSBundle mainBundle] pathForResource:@"lid-setup" ofType:@"sh"];
 	NSString *command = [NSString stringWithFormat:@"sudo \"%@\" install", script];
 
@@ -367,7 +473,7 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 	[field setFrame:NSMakeRect(0, 0, 300, [field fittingSize].height)];
 
 	NSAlert *alert = [[[NSAlert alloc] init] autorelease];
-	[alert setMessageText:@"Lid-closed mode needs a one-time setup"];
+	[alert setMessageText:title];
 	[alert setInformativeText:@"Run this once in Terminal:"];
 	[alert setAccessoryView:field];
 	[alert addButtonWithTitle:@"Copy Command"];
@@ -434,6 +540,8 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 
 	lidItem = [self addItem:@"Prevent sleep when lid is closed" action:@selector(toggleLid:) tag:0 to:menu];
 	muteItem = [self addItem:@"Mute speakers when lid is closed" action:@selector(toggleMute:) tag:0 to:menu];
+	lowPowerItem = [self addItem:@"Use Low Power Mode when lid is closed" action:@selector(toggleLowPower:) tag:0 to:menu];
+	[lowPowerItem setHidden:[self lowPowerModes] == nil];
 	[menu addItem:[NSMenuItem separatorItem]];
 	displayAwakeItem = [self addItem:@"Keep display awake all the time" action:@selector(chooseDisplay:) tag:DisplayKeepAwake to:menu];
 	displayLidItem = [self addItem:@"Keep display awake when lid is open" action:@selector(chooseDisplay:) tag:DisplaySleepWhenLidClosed to:menu];
@@ -532,6 +640,7 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 	[self setConditionTitle:belowItem value:[defaults integerForKey:BelowKey] percent:YES];
 	[lidItem setState:[defaults boolForKey:LidKey] ? NSControlStateValueOn : NSControlStateValueOff];
 	[muteItem setState:[defaults boolForKey:MuteKey] ? NSControlStateValueOn : NSControlStateValueOff];
+	[lowPowerItem setState:[defaults boolForKey:LowPowerKey] ? NSControlStateValueOn : NSControlStateValueOff];
 	NSInteger display = [defaults integerForKey:DisplayKey];
 	for(NSMenuItem *item in @[displayAwakeItem, displayLidItem, displaySleepItem])
 		[item setState:[item tag] == display ? NSControlStateValueOn : NSControlStateValueOff];
@@ -654,10 +763,12 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 
 - (void)lidChanged {
     [self applyLidMute];
-    if(!isActive) return;
-    [self sendActivityAssertions];
-    if([self shouldSleepDisplayForClosedLid])
-        [self sleepDisplayNow];
+    if(isActive) {
+        [self sendActivityAssertions];
+        if([self shouldSleepDisplayForClosedLid])
+            [self sleepDisplayNow];
+    }
+    [self applyLidPower];   // last: pmset takes a moment
 }
 
 // With lid sleep turned off (pmset disablesleep 1), macOS can leave the built-in screen lit behind
@@ -850,6 +961,7 @@ static const AudioObjectPropertyAddress muteAddress = {kAudioDevicePropertyMute,
         [self setLidSleepDisabled:NO];
     if([[NSUserDefaults standardUserDefaults] boolForKey:MutedByLidKey] && [self setSpeakersMuted:NO])
         [[NSUserDefaults standardUserDefaults] removeObjectForKey:MutedByLidKey];
+    [self restoreLowPower];
 }
 
 # pragma mark - Launch & About Windows
