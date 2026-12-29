@@ -1,23 +1,27 @@
 // Real AppDelegate, fake speakers: "Mute speakers when lid is closed" mutes and gives the sound back.
 // Run: ./build.sh test
 #import <Cocoa/Cocoa.h>
+#import <IOKit/IOKitLib.h>
+#import <objc/runtime.h>
 #import "../AppDelegate.h"
 
 @interface AppDelegate (Test)
 - (void)lidChanged;
 - (void)evaluate;
 - (void)toggleMute:(id)sender;
+- (void)watchLid;
 - (void)applicationWillTerminate:(NSNotification *)note;
 @end
 
 static BOOL muted;       // the fake speakers
 static int changes;      // times Caffeine muted or unmuted them
+static BOOL readFails, writeFails;
 
 @interface QuietDelegate : AppDelegate
 @end
 @implementation QuietDelegate
-- (BOOL)speakersMuted { return muted; }
-- (BOOL)setSpeakersMuted:(BOOL)m { muted = m; changes++; return YES; }
+- (int)speakersMuted { return readFails ? -1 : muted; }
+- (BOOL)setSpeakersMuted:(BOOL)m { if(writeFails) return NO; muted = m; changes++; return YES; }
 @end
 
 static int failures = 0;
@@ -61,7 +65,28 @@ int main(void) {
         lid(YES); [a lidChanged]; check(YES, 1, "lid closed");
         muted = NO;
         [a evaluate]; check(NO, 0, "unmuted by the user behind the closed lid: left alone");
-        lid(NO); [a lidChanged]; check(NO, 1, "sound still on after opening");
+        lid(NO); [a lidChanged]; check(NO, 0, "sound still on after opening");
+
+        lid(YES); [a lidChanged]; check(YES, 1, "lid closed");
+        muted = NO; [a evaluate];
+        muted = YES; [a evaluate];
+        lid(NO); [a lidChanged]; check(YES, 0, "unmuted, then muted again by the user: stays muted after opening");
+        muted = NO;
+
+        writeFails = YES;
+        lid(YES); [a lidChanged]; check(NO, 0, "lid closed, muting fails");
+        writeFails = NO;
+        [a evaluate]; check(YES, 1, "muted at the next try");
+        writeFails = YES;
+        lid(NO); [a lidChanged]; check(YES, 0, "lid opened, unmuting fails");
+        writeFails = NO;
+        [a evaluate]; check(NO, 1, "unmuted at the next try");
+
+        muted = YES; readFails = YES;
+        lid(YES); [a lidChanged]; check(YES, 0, "muted by the user, but the state can't be read");
+        readFails = NO; [a evaluate];
+        lid(NO); [a lidChanged]; check(YES, 0, "the user's mute stays after opening");
+        muted = NO;
 
         lid(YES); [a lidChanged]; check(YES, 1, "lid closed");
         [a toggleMute:nil]; check(NO, 1, "option turned off behind the closed lid");
@@ -76,6 +101,27 @@ int main(void) {
         QuietDelegate *c = [[QuietDelegate alloc] init];
         [c setMode:CaffeineModeDisabled]; check(NO, 1, "restarted after the lid opened");
 
+        lid(YES); [c lidChanged]; check(YES, 1, "lid closed");
+        muted = NO;
+        QuietDelegate *e = [[QuietDelegate alloc] init];
+        [e setMode:CaffeineModeDisabled]; check(NO, 0, "unmuted by the user, then restarted behind the closed lid: left alone");
+        [e evaluate]; check(NO, 0, "still left alone");
+        lid(NO); [e lidChanged]; check(NO, 0, "lid opened");
+
+        // The lid and the timer also get through while the menu or an alert is open.
+        [e watchLid];
+        Ivar timerIvar = class_getInstanceVariable([AppDelegate class], "timer");
+        Ivar portIvar = class_getInstanceVariable([AppDelegate class], "rootDomainPort");
+        CFRunLoopTimerRef timer = (CFRunLoopTimerRef)object_getIvar(e, timerIvar);
+        IONotificationPortRef port = *(IONotificationPortRef *)((char *)e + ivar_getOffset(portIvar));
+        for(NSString *runMode in @[NSDefaultRunLoopMode, NSEventTrackingRunLoopMode, NSModalPanelRunLoopMode]) {
+            BOOL ok = CFRunLoopContainsTimer(CFRunLoopGetCurrent(), timer, (CFStringRef)runMode)
+                && CFRunLoopContainsSource(CFRunLoopGetCurrent(), IONotificationPortGetRunLoopSource(port), (CFStringRef)runMode);
+            if(!ok) failures++;
+            printf("%s timer and lid run in %s\n", ok ? "ok  " : "FAIL", [runMode UTF8String]);
+        }
+
+        c = e;
         lid(YES); [c lidChanged]; check(YES, 1, "lid closed");
         [c applicationWillTerminate:nil]; check(NO, 1, "quit behind the closed lid");
         [a deactivate];

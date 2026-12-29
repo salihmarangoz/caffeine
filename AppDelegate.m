@@ -56,6 +56,7 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 - (id)init {
 	[super init];
 	timer = [[NSTimer scheduledTimerWithTimeInterval:10.0 target:self selector:@selector(timer:) userInfo:nil repeats:YES] retain];
+	[[NSRunLoop currentRunLoop] addTimer:timer forMode:NSRunLoopCommonModes];   // also while the menu or an alert is open
 	webBaseURL = @"https://www.intelliscapesolutions.com/apps/caffeine";
 	conditions = [[PowerConditions alloc] init];
 	batteryLevel = -1;
@@ -117,23 +118,28 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 # pragma mark - Modes
 
 - (void)setMode:(CaffeineMode)newMode {
+	[self setMode:newMode timeout:0];
+}
+
+- (void)setMode:(CaffeineMode)newMode timeout:(NSTimeInterval)interval {
 	if(timeoutTimer) [[timeoutTimer autorelease] invalidate];
 	timeoutTimer = nil;
 	mode = newMode;
-	[[NSUserDefaults standardUserDefaults] setInteger:mode forKey:ModeKey];
-	[conditions reset];
-	[self evaluate];
-}
-
-- (void)activateWithTimeoutDuration:(NSTimeInterval)interval {
-	[self setMode:CaffeineModeActive];
 	if(interval > 0) {
 		// When the time is up, Caffeine goes Disabled (timeoutReached:).
 		timeoutTimer = [[NSTimer scheduledTimerWithTimeInterval:interval target:self selector:@selector(timeoutReached:) userInfo:nil repeats:NO] retain];
 		timedMinutes = interval >= 60 ? lround(interval / 60) : -1;   // -1: no menu choice matches
-		// A timed activation can't outlive a restart: after one, Caffeine starts Disabled.
-		[[NSUserDefaults standardUserDefaults] setInteger:CaffeineModeDisabled forKey:ModeKey];
 	}
+	// A timed activation can't outlive a restart: after one, Caffeine starts Disabled.
+	[[NSUserDefaults standardUserDefaults] setInteger:interval > 0 ? CaffeineModeDisabled : mode forKey:ModeKey];
+	[conditions reset];
+	BOOL wasActive = isActive;
+	[self evaluate];
+	if(wasActive && isActive) [self postActivation];   // still active, maybe for another duration
+}
+
+- (void)activateWithTimeoutDuration:(NSTimeInterval)interval {
+	[self setMode:CaffeineModeActive timeout:interval];
 }
 
 - (void)activate {
@@ -204,14 +210,19 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 	[self applyLidMute];
 }
 
+// Tells other apps for how many seconds Caffeine is active; -1 is indefinitely.
+- (void)postActivation {
+	NSTimeInterval left = timeoutTimer ? round([[timeoutTimer fireDate] timeIntervalSinceNow]) : -1;
+	NSDictionary *info = [NSDictionary dictionaryWithObjectsAndKeys:[NSNumber numberWithDouble:left], @"duration", nil];
+	[[NSDistributedNotificationCenter defaultCenter] postNotificationName:@"com.intelliscapesolutions.caffeine.activation" object:nil userInfo:info];
+}
+
 - (void)setHolding:(BOOL)hold {
 	if(hold == isActive) return;
 	isActive = hold;
 	[menuView setActive:isActive];
 	if(isActive) {
-		NSTimeInterval left = timeoutTimer ? [[timeoutTimer fireDate] timeIntervalSinceNow] : -1;
-		NSDictionary *info = [NSDictionary dictionaryWithObjectsAndKeys:[NSNumber numberWithDouble:left], @"duration", nil];
-		[[NSDistributedNotificationCenter defaultCenter] postNotificationName:@"com.intelliscapesolutions.caffeine.activation" object:nil userInfo:info];
+		[self postActivation];
 		[self sendActivityAssertions];
 	} else {
 		[[NSDistributedNotificationCenter defaultCenter] postNotificationName:@"com.intelliscapesolutions.caffeine.deactivation" object:nil userInfo:nil];
@@ -311,17 +322,32 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 // "Mute speakers when lid is closed" works in every mode: a Mac can also stay awake behind a closed
 // lid without Caffeine (an external display). It mutes once, when the lid closes, so whoever unmutes
 // the Mac after that is left alone; and it unmutes only what it muted itself. The volume isn't touched.
+// What CoreAudio couldn't do or tell is tried again at the next evaluate (every 10 s).
 - (void)applyLidMute {
 	NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
 	BOOL quiet = [defaults boolForKey:MuteKey] && [self lidClosed];
-	if(quiet && !quietForLid) {
-		if(![self speakersMuted] && [self setSpeakersMuted:YES])
+	BOOL mutedByLid = [defaults boolForKey:MutedByLidKey];
+	if(!quiet && !mutedByLid) {
+		quietForLid = NO;
+		return;
+	}
+	int muted = [self speakersMuted];
+	if(muted < 0) return;
+	if(mutedByLid && !muted) {
+		// The user unmuted them: from here on the mute is theirs, also after a restart of Caffeine.
+		[defaults removeObjectForKey:MutedByLidKey];
+		quietForLid = quiet;
+	} else if(quiet && !quietForLid) {
+		if(!muted) {
+			if(![self setSpeakersMuted:YES]) return;
 			[defaults setBool:YES forKey:MutedByLidKey];
-	} else if(!quiet && [defaults boolForKey:MutedByLidKey]) {
+		}
+		quietForLid = YES;
+	} else if(!quiet) {
 		if([self setSpeakersMuted:NO])
 			[defaults removeObjectForKey:MutedByLidKey];
+		quietForLid = NO;
 	}
-	quietForLid = quiet;
 }
 
 - (void)toggleMute:(id)sender {
@@ -620,7 +646,7 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
     io_service_t root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"));
     if(!root) return;
     rootDomainPort = IONotificationPortCreate(kIOMainPortDefault);
-    CFRunLoopAddSource(CFRunLoopGetCurrent(), IONotificationPortGetRunLoopSource(rootDomainPort), kCFRunLoopDefaultMode);
+    CFRunLoopAddSource(CFRunLoopGetCurrent(), IONotificationPortGetRunLoopSource(rootDomainPort), kCFRunLoopCommonModes);
     if(IOServiceAddInterestNotification(rootDomainPort, root, kIOGeneralInterest, rootDomainMessage, self, &clamshellNotifier) != KERN_SUCCESS)
         NSLog(@"Couldn't watch the lid");
     IOObjectRelease(root);
@@ -694,11 +720,13 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 
 static const AudioObjectPropertyAddress muteAddress = {kAudioDevicePropertyMute, kAudioObjectPropertyScopeOutput, kAudioObjectPropertyElementMain};
 
-- (BOOL)speakersMuted {
+// 1 muted, 0 not muted, -1 unknown (no such speakers, or CoreAudio couldn't tell).
+- (int)speakersMuted {
     UInt32 muted = 0, size = sizeof(muted);
     AudioObjectID speakers = [self builtInSpeakers];
-    return speakers != kAudioObjectUnknown
-        && AudioObjectGetPropertyData(speakers, &muteAddress, 0, NULL, &size, &muted) == noErr && muted;
+    if(speakers == kAudioObjectUnknown
+       || AudioObjectGetPropertyData(speakers, &muteAddress, 0, NULL, &size, &muted) != noErr) return -1;
+    return muted ? 1 : 0;
 }
 
 - (BOOL)setSpeakersMuted:(BOOL)muted {
