@@ -66,7 +66,7 @@ mode, and gives the sound back at the same volume when it opens. Headphones and 
 
 **Use Low Power Mode when lid is closed** (off by default) turns on macOS's Low Power Mode while the lid is closed, on
 battery and on the charger, in every mode. When the lid opens, it goes back to how it was. It needs the one-time setup
-below, and shows only on Macs that have Low Power Mode.
+below. It shows only on MacBooks where `pmset -g custom` lists `lowpowermode`.
 
 **Preferences**: **Start Caffeine on startup**, and **Remember the last Caffeine choice at login** (on by default;
 off, Caffeine starts Disabled). A default duration for Active can be set there too.
@@ -75,8 +75,8 @@ off, Caffeine starts Disabled). A default duration for Active can be set there t
 
 **Prevent sleep when lid is closed** keeps a MacBook awake with its lid closed while Caffeine keeps it awake. macOS
 allows that only through `pmset -a disablesleep`, which needs root, so it takes a one-time setup, and so does **Use Low
-Power Mode when lid is closed**. Turning either on shows the command; run it again if you set it up before 1.4.0 and
-want Low Power Mode:
+Power Mode when lid is closed**. Turning either on offers it: click Set Up, and macOS asks for your password (Caffeine
+never sees it). If you did the setup before 1.4.0, Low Power Mode asks for it once more. The same from Terminal:
 
 ```
 sudo /Applications/Caffeine.app/Contents/Resources/lid-setup.sh install
@@ -87,7 +87,7 @@ It installs two things, and nothing that points into the app:
 - a sudoers rule that lets your user, and no one else, run exactly `pmset -a disablesleep`, `pmset -b lowpowermode`
   and `pmset -c lowpowermode` with `0` or `1`, without a password;
 - a watchdog (a launchd job, every minute) that turns lid sleep back on whenever Caffeine isn't running, so a crash
-  never leaves the Mac unable to sleep.
+  never leaves the Mac unable to sleep. Low Power Mode stays on after a crash until Caffeine starts again.
 
 `sudo .../lid-setup.sh uninstall` removes both; `.../lid-setup.sh status` shows what's there. A MacBook kept awake
 with its lid closed in a bag gets warm.

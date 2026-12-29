@@ -5,6 +5,7 @@
 
 @interface AppDelegate (Test)
 + (NSDictionary *)lowPowerModesIn:(NSString *)text;
++ (NSString *)setupScriptFor:(NSString *)script user:(NSString *)user asRoot:(BOOL)asRoot;
 - (void)lidChanged;
 - (void)evaluate;
 - (void)toggleLowPower:(id)sender;
@@ -13,7 +14,7 @@
 
 static NSMutableDictionary *modes;   // the fake settings, as lowPowerModes returns them
 static int changes, alerts;
-static BOOL fails, noSetup;
+static BOOL fails, noSetup, accepts, chargerFails;
 static AppDelegate *reenter;         // pmset is slow: the lid notification arrives meanwhile
 
 @interface LowPowerDelegate : AppDelegate
@@ -21,13 +22,13 @@ static AppDelegate *reenter;         // pmset is slow: the lid notification arri
 @implementation LowPowerDelegate
 - (NSDictionary *)lowPowerModes { return fails ? nil : [[modes copy] autorelease]; }
 - (BOOL)setLowPower:(BOOL)on source:(NSString *)source {
-    if(noSetup) return NO;
+    if(noSetup || (chargerFails && [source isEqualToString:@"c"])) return NO;
     if([modes[source] boolValue] != on) changes++;
     modes[source] = @(on);
     if(reenter) [reenter lidChanged];
     return YES;
 }
-- (void)showSetupAlert:(NSString *)title { alerts++; }
+- (BOOL)offerSetup:(NSString *)title { alerts++; if(accepts) noSetup = NO; return accepts; }
 @end
 
 static int failures = 0;
@@ -67,10 +68,21 @@ int main(void) {
 
         noSetup = YES;
         [a toggleLowPower:nil];
-        checkThat(alerts == 1 && ![d boolForKey:@"LowPowerWhenLidClosed"], "without the setup: shows the command, stays off");
-        noSetup = NO;
-        [a toggleLowPower:nil]; check(0, 0, 0, "turned on, lid open");
-        checkThat([d boolForKey:@"LowPowerWhenLidClosed"], "the option is on");
+        checkThat(alerts == 1 && ![d boolForKey:@"LowPowerWhenLidClosed"], "setup offered and cancelled: stays off");
+        accepts = YES;
+        [a toggleLowPower:nil]; check(0, 0, 0, "setup done, lid open");
+        checkThat(alerts == 2 && [d boolForKey:@"LowPowerWhenLidClosed"], "the option is on");
+
+        // The Set Up button's script, without the root part: the path and the user arrive whole.
+        NSString *echo = [NSTemporaryDirectory() stringByAppendingPathComponent:@"caffeine \"test\" it's $HOME \\ .sh"];
+        [@"#!/bin/sh\nprintf '%s|' \"$0\" \"$@\"\n" writeToFile:echo atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+        [[NSFileManager defaultManager] setAttributes:@{NSFilePosixPermissions: @0755} ofItemAtPath:echo error:NULL];
+        NSAppleScript *script = [[NSAppleScript alloc] initWithSource:[AppDelegate setupScriptFor:echo user:@"some.user" asRoot:NO]];
+        NSString *said = [[script executeAndReturnError:NULL] stringValue];
+        checkThat([said isEqualToString:[echo stringByAppendingString:@"|install|some.user|"]], "the Set Up button's command");
+        checkThat([[[NSAppleScript alloc] initWithSource:[AppDelegate setupScriptFor:echo user:@"u" asRoot:YES]] compileAndReturnError:NULL],
+                  "the same as root compiles");
+        [[NSFileManager defaultManager] removeItemAtPath:echo error:NULL];
 
         lid(YES); [a lidChanged]; check(1, 1, 2, "Disabled mode, lid closed");
         [a lidChanged]; [a evaluate]; check(1, 1, 0, "still closed");
@@ -102,6 +114,13 @@ int main(void) {
         lid(NO); [a lidChanged]; check(1, 1, 0, "lid opened, pmset fails");
         noSetup = NO;
         [a evaluate]; check(0, 0, 2, "put back at the next try");
+
+        chargerFails = YES;
+        lid(YES); [a lidChanged]; check(1, 0, 1, "lid closed, pmset fails for the charger");
+        [a evaluate]; check(1, 0, 0, "fails again");
+        chargerFails = NO;
+        [a evaluate]; check(1, 1, 1, "the charger at the next try");
+        lid(NO); [a lidChanged]; check(0, 0, 2, "lid opened: both put back");
 
         reenter = a;
         lid(YES); [a lidChanged]; check(1, 1, 2, "lid closed, notified again meanwhile");

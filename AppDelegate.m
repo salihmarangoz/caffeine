@@ -323,10 +323,9 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 	NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
 	if([defaults boolForKey:LidKey]) {
 		[defaults setBool:NO forKey:LidKey];
-	} else if([self lidSetupInstalled]) {
+	} else if([self lidSetupInstalled] || [self offerSetup:@"Lid-closed mode needs a one-time setup"]) {
 		[defaults setBool:YES forKey:LidKey];
 	} else {
-		[self showSetupAlert:@"Lid-closed mode needs a one-time setup"];
 		return;
 	}
 	[self evaluate];
@@ -365,7 +364,8 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 }
 
 // "Use Low Power Mode when lid is closed", in every mode too. macOS keeps the setting apart for battery
-// and charger: closing the lid turns on whichever is off, opening it turns exactly those off again.
+// and charger: closing the lid turns on whichever is off, opening it turns exactly those off again, so
+// it's as it was before the lid closed, whatever happened behind it.
 - (void)applyLidPower {
 	if(changingLowPower) return;   // waiting for pmset runs the run loop, which can call this again
 	NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
@@ -373,27 +373,30 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 	NSString *ours = [defaults stringForKey:LowPowerByLidKey];
 	changingLowPower = YES;
 	if(want && !lowPowerForLid) {
-		if(ours) {
+		if(ours && !lowPowerIncomplete) {
 			lowPowerForLid = YES;   // Caffeine was restarted behind the closed lid
 		} else {
 			NSDictionary *modes = [self lowPowerModes];
 			NSMutableString *turnOn = [NSMutableString string];
 			for(NSString *source in @[@"b", @"c"])
 				if([modes objectForKey:source] && ![[modes objectForKey:source] boolValue]) [turnOn appendString:source];
-			// Saved first: if Caffeine dies halfway, the next start still puts it back.
-			if([turnOn length]) [defaults setObject:turnOn forKey:LowPowerByLidKey];
-			NSMutableString *turnedOn = [NSMutableString string];
+			lowPowerIncomplete = (modes == nil);
 			for(NSUInteger i = 0; i < [turnOn length]; i++) {
 				NSString *source = [turnOn substringWithRange:NSMakeRange(i, 1)];
-				if([self setLowPower:YES source:source]) [turnedOn appendString:source];
+				NSString *before = [defaults stringForKey:LowPowerByLidKey];
+				// Saved first: if Caffeine dies halfway, the next start still puts it back.
+				if(![before containsString:source])
+					[defaults setObject:[before ?: @"" stringByAppendingString:source] forKey:LowPowerByLidKey];
+				if([self setLowPower:YES source:source]) continue;
+				lowPowerIncomplete = YES;
+				if(before) [defaults setObject:before forKey:LowPowerByLidKey];
+				else [defaults removeObjectForKey:LowPowerByLidKey];
 			}
-			if([turnedOn length]) [defaults setObject:turnedOn forKey:LowPowerByLidKey];
-			else [defaults removeObjectForKey:LowPowerByLidKey];
-			lowPowerForLid = modes && [turnedOn length] == [turnOn length];   // if not, evaluate tries again in 10 s
+			lowPowerForLid = !lowPowerIncomplete;
 		}
 	} else if(!want) {
 		[self restoreLowPower];
-		lowPowerForLid = NO;
+		lowPowerForLid = lowPowerIncomplete = NO;
 	}
 	changingLowPower = NO;
 }
@@ -412,10 +415,9 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 	NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
 	if([defaults boolForKey:LowPowerKey]) {
 		[defaults setBool:NO forKey:LowPowerKey];
-	} else if([self lowPowerSetupInstalled]) {
+	} else if([self lowPowerSetupInstalled] || [self offerSetup:@"Low Power Mode needs a one-time setup"]) {
 		[defaults setBool:YES forKey:LowPowerKey];
 	} else {
-		[self showSetupAlert:@"Low Power Mode needs a one-time setup"];
 		return;
 	}
 	[self evaluate];
@@ -462,28 +464,41 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 	[self evaluate];
 }
 
-- (void)showSetupAlert:(NSString *)title {
-	NSString *script = [[NSBundle mainBundle] pathForResource:@"lid-setup" ofType:@"sh"];
-	NSString *command = [NSString stringWithFormat:@"sudo \"%@\" install", script];
-
-	NSTextField *field = [NSTextField wrappingLabelWithString:command];
-	[field setSelectable:YES];
-	[field setFont:[NSFont monospacedSystemFontOfSize:11 weight:NSFontWeightRegular]];
-	[field setPreferredMaxLayoutWidth:300];
-	[field setFrame:NSMakeRect(0, 0, 300, [field fittingSize].height)];
-
+// Offers to run lid-setup.sh; YES once it's done.
+- (BOOL)offerSetup:(NSString *)title {
 	NSAlert *alert = [[[NSAlert alloc] init] autorelease];
 	[alert setMessageText:title];
-	[alert setInformativeText:@"Run this once in Terminal:"];
-	[alert setAccessoryView:field];
-	[alert addButtonWithTitle:@"Copy Command"];
+	[alert setInformativeText:@"macOS will ask for your password."];
+	[alert addButtonWithTitle:@"Set Up"];
 	[alert addButtonWithTitle:@"Cancel"];
 	[NSApp activateIgnoringOtherApps:YES];
-	if([alert runModal] == NSAlertFirstButtonReturn) {
-		NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
-		[pasteboard clearContents];
-		[pasteboard setString:command forType:NSPasteboardTypeString];
-	}
+	return [alert runModal] == NSAlertFirstButtonReturn && [self runSetup];
+}
+
+// Runs lid-setup.sh as root. macOS shows the password window itself; Caffeine never sees the password.
+- (BOOL)runSetup {
+	NSString *script = [[NSBundle mainBundle] pathForResource:@"lid-setup" ofType:@"sh"];
+	NSString *source = [AppDelegate setupScriptFor:script user:NSUserName() asRoot:YES];
+	NSDictionary *error = nil;
+	NSAppleScript *appleScript = [[[NSAppleScript alloc] initWithSource:source] autorelease];
+	if([appleScript executeAndReturnError:&error]) return YES;
+	if([[error objectForKey:NSAppleScriptErrorNumber] intValue] == userCanceledErr) return NO;
+
+	NSLog(@"The setup failed: %@", error);
+	NSAlert *alert = [[[NSAlert alloc] init] autorelease];
+	[alert setMessageText:@"The setup didn't work"];
+	[alert setInformativeText:[error objectForKey:NSAppleScriptErrorMessage] ?: @""];
+	[alert runModal];
+	return NO;
+}
+
++ (NSString *)setupScriptFor:(NSString *)script user:(NSString *)user asRoot:(BOOL)asRoot {
+	NSString *(^literal)(NSString *) = ^(NSString *text) {
+		text = [text stringByReplacingOccurrencesOfString:@"\\" withString:@"\\\\"];
+		return [NSString stringWithFormat:@"\"%@\"", [text stringByReplacingOccurrencesOfString:@"\"" withString:@"\\\""]];
+	};
+	return [NSString stringWithFormat:@"do shell script (quoted form of %@) & \" install \" & (quoted form of %@)%@",
+	        literal(script), literal(user), asRoot ? @" with administrator privileges" : @""];
 }
 
 # pragma mark - Menu
@@ -541,7 +556,7 @@ static void rootDomainMessage(void *context, io_service_t service, natural_t mes
 	lidItem = [self addItem:@"Prevent sleep when lid is closed" action:@selector(toggleLid:) tag:0 to:menu];
 	muteItem = [self addItem:@"Mute speakers when lid is closed" action:@selector(toggleMute:) tag:0 to:menu];
 	lowPowerItem = [self addItem:@"Use Low Power Mode when lid is closed" action:@selector(toggleLowPower:) tag:0 to:menu];
-	[lowPowerItem setHidden:[self lowPowerModes] == nil];
+	[lowPowerItem setHidden:![[self lowPowerModes] objectForKey:@"b"]];   // no battery, no lid
 	[menu addItem:[NSMenuItem separatorItem]];
 	displayAwakeItem = [self addItem:@"Keep display awake all the time" action:@selector(chooseDisplay:) tag:DisplayKeepAwake to:menu];
 	displayLidItem = [self addItem:@"Keep display awake when lid is open" action:@selector(chooseDisplay:) tag:DisplaySleepWhenLidClosed to:menu];

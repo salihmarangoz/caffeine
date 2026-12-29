@@ -3,7 +3,7 @@
 # Power Mode when lid is closed".
 #
 # macOS lets no app keep a closed MacBook awake or change its power mode; only
-# root can, with pmset. This script, run once with sudo, installs:
+# root can, with pmset. This script, run once as root, installs:
 #   - a sudoers rule that lets the user who ran it (and no one else) run exactly
 #     these without a password: `pmset -a disablesleep 0|1` and, for battery (-b)
 #     and charger (-c), `pmset -b|-c lowpowermode 0|1`;
@@ -12,12 +12,14 @@
 # Nothing it installs points into the app bundle.
 #
 #   sudo ./lid-setup.sh install     # set up (for the user running sudo)
+#   lid-setup.sh install USER       # as root without sudo: Caffeine's Set Up button
 #   sudo ./lid-setup.sh uninstall   # remove everything and turn lid sleep back on
 #   ./lid-setup.sh status
 set -euo pipefail
 
 SUDOERS=/etc/sudoers.d/caffeine-lid
-LABEL=io.github.salihmarangoz.caffeine.lidwatch
+DOMAIN=io.github.salihmarangoz.caffeine
+LABEL=$DOMAIN.lidwatch
 PLIST=/Library/LaunchDaemons/$LABEL.plist
 
 need_root() {
@@ -33,12 +35,12 @@ sleep_disabled() {
 
 install() {
 	need_root install
-	local user=${SUDO_USER:-}
+	local user=${1:-${SUDO_USER:-}}
 	if [[ -z $user || $user == root ]]; then
 		echo "Run it with sudo from your own account, not as root." >&2
 		exit 1
 	fi
-	if [[ ! $user =~ ^[A-Za-z0-9._-]+$ ]]; then
+	if [[ ! $user =~ ^[A-Za-z0-9._-]+$ ]] || ! /usr/bin/id -u "$user" >/dev/null 2>&1; then
 		echo "Unexpected user name: $user" >&2
 		exit 1
 	fi
@@ -96,10 +98,18 @@ EOF
 
 uninstall() {
 	need_root uninstall
+	# Low Power Mode that's on only because the lid is closed: Caffeine can't put it back any more.
+	local user=${SUDO_USER:-} changed=""
+	if [[ -n $user && $user != root ]]; then
+		changed=$(/usr/bin/sudo -u "$user" /usr/bin/defaults read "$DOMAIN" LowPowerByLid 2>/dev/null || true)
+		/usr/bin/sudo -u "$user" /usr/bin/defaults delete "$DOMAIN" LowPowerByLid 2>/dev/null || true
+	fi
+	if [[ $changed == *b* ]]; then /usr/bin/pmset -b lowpowermode 0; fi
+	if [[ $changed == *c* ]]; then /usr/bin/pmset -c lowpowermode 0; fi
 	/bin/launchctl bootout system "$PLIST" 2>/dev/null || true
 	/bin/rm -f "$PLIST" "$SUDOERS"
 	/usr/bin/pmset -a disablesleep 0
-	echo "Removed. Lid sleep is back on."
+	echo "Removed. Lid sleep is back on. Turn the lid options off in Caffeine's menu."
 }
 
 status() {
@@ -113,7 +123,7 @@ status() {
 }
 
 case ${1:-} in
-	install) install ;;
+	install) install "${2:-}" ;;
 	uninstall) uninstall ;;
 	status) status ;;
 	*) echo "Usage: sudo $0 install | sudo $0 uninstall | $0 status" >&2; exit 2 ;;
